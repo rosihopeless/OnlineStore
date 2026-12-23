@@ -91,7 +91,9 @@ public partial class Form1 : Form
             Location = new Point(20, 12)
         };
 
-        userLabel.Text = $"{currentUser.FullName} · {GetRoleName(currentUser.Role)}";
+        userLabel.Text =
+            $"{currentUser.FullName} · {GetRoleName(currentUser.Role)}";
+
         userLabel.AutoSize = true;
         userLabel.ForeColor = Color.FromArgb(90, 95, 105);
         userLabel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -138,12 +140,75 @@ public partial class Form1 : Form
         };
 
         refreshButton.FlatAppearance.BorderSize = 0;
+        refreshButton.Click += (_, _) => LoadProducts();
 
-        filterPanel.Controls.Add(searchTextBox);
-        filterPanel.Controls.Add(categoryComboBox);
-        filterPanel.Controls.Add(sortComboBox);
-        filterPanel.Controls.Add(refreshButton);
-		
+        var categoriesButton = new Button
+        {
+            Text = "Категории",
+            Width = 105,
+            Height = 32,
+            Margin = new Padding(10, 4, 0, 5),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(90, 100, 115),
+            ForeColor = Color.White,
+            Cursor = Cursors.Hand,
+            Visible = currentUser.Role == "admin"
+        };
+
+        categoriesButton.FlatAppearance.BorderSize = 0;
+
+        categoriesButton.Click += (_, _) =>
+        {
+            if (currentUser.Role != "admin")
+            {
+                MessageBox.Show(
+                    "У вас недостаточно прав для управления категориями.",
+                    "Доступ запрещён",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+
+                return;
+            }
+
+            try
+            {
+                using var form = new CategoryManagementForm();
+                form.ShowDialog(this);
+
+                string? selectedCategory =
+                    categoryComboBox.SelectedItem?.ToString();
+
+                categoryComboBox.SelectedIndexChanged -=
+                    (_, _) => ApplyFilters();
+
+                categoryComboBox.Items.Clear();
+                categoryComboBox.Items.Add("Все категории");
+
+                foreach (string category in Database.GetCategories())
+                    categoryComboBox.Items.Add(category);
+
+                if (selectedCategory != null &&
+                    categoryComboBox.Items.Contains(selectedCategory))
+                {
+                    categoryComboBox.SelectedItem = selectedCategory;
+                }
+                else
+                {
+                    categoryComboBox.SelectedIndex = 0;
+                }
+
+                LoadProducts();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"Не удалось открыть управление категориями:\n{ex.Message}",
+                    "Ошибка",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        };
+
         var addProductButton = new Button
         {
             Text = "Добавить товар",
@@ -161,6 +226,9 @@ public partial class Form1 : Form
 
         addProductButton.Click += (_, _) =>
         {
+            if (currentUser.Role is not ("admin" or "manager"))
+                return;
+
             try
             {
                 using var form = new AddProductForm();
@@ -177,7 +245,14 @@ public partial class Form1 : Form
                     MessageBoxIcon.Error);
             }
         };
-		filterPanel.Controls.Add(addProductButton);
+
+        filterPanel.Controls.Add(searchTextBox);
+        filterPanel.Controls.Add(categoryComboBox);
+        filterPanel.Controls.Add(sortComboBox);
+        filterPanel.Controls.Add(refreshButton);
+        filterPanel.Controls.Add(categoriesButton);
+        filterPanel.Controls.Add(addProductButton);
+
         var catalogTitle = new Label
         {
             Text = "Каталог обуви",
@@ -195,6 +270,7 @@ public partial class Form1 : Form
         productsPanel.FlowDirection = FlowDirection.LeftToRight;
         productsPanel.Padding = new Padding(18, 8, 8, 12);
         productsPanel.BackColor = backgroundColor;
+
         productsPanel.Resize += (_, _) => ApplyFilters();
 
         statusLabel.Dock = DockStyle.Bottom;
@@ -297,12 +373,21 @@ public partial class Form1 : Form
         productsPanel.SuspendLayout();
         productsPanel.Controls.Clear();
 
-        int availableWidth = Math.Max(300, productsPanel.ClientSize.Width - 45);
+        int availableWidth = Math.Max(
+            300,
+            productsPanel.ClientSize.Width - 45);
+
         int columns = Math.Max(1, availableWidth / 315);
-        int cardWidth = Math.Max(250, (availableWidth - (columns - 1) * 12) / columns);
+
+        int cardWidth = Math.Max(
+            250,
+            (availableWidth - (columns - 1) * 12) / columns);
 
         foreach (Product product in filteredProducts)
-            productsPanel.Controls.Add(CreateProductCard(product, cardWidth));
+        {
+            productsPanel.Controls.Add(
+                CreateProductCard(product, cardWidth));
+        }
 
         productsPanel.ResumeLayout();
 
@@ -312,10 +397,13 @@ public partial class Form1 : Form
 
     private Panel CreateProductCard(Product product, int cardWidth)
     {
+        bool canManageProducts =
+            currentUser.Role is "admin" or "manager";
+
         var card = new Panel
         {
             Width = cardWidth,
-            Height = 172,
+            Height = canManageProducts ? 220 : 172,
             Margin = new Padding(6),
             BackColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle
@@ -327,7 +415,8 @@ public partial class Form1 : Form
             Location = new Point(15, 12),
             Size = new Size(cardWidth - 30, 22),
             ForeColor = accentColor,
-            Font = new Font("Segoe UI", 9)
+            Font = new Font("Segoe UI", 9),
+            AutoEllipsis = true
         };
 
         var nameLabel = new Label
@@ -352,8 +441,8 @@ public partial class Form1 : Form
         var priceLabel = new Label
         {
             Text = $"{product.Price:N2} ₽",
-            Location = new Point(15, 115),
-            Size = new Size(cardWidth - 30, 28),
+            Location = new Point(15, 108),
+            Size = new Size(cardWidth - 30, 30),
             Font = new Font("Segoe UI", 15, FontStyle.Bold),
             ForeColor = accentColor
         };
@@ -363,7 +452,7 @@ public partial class Form1 : Form
             Text = product.StockQuantity > 0
                 ? $"В наличии: {product.StockQuantity} шт."
                 : "Нет в наличии",
-            Location = new Point(15, 145),
+            Location = new Point(15, 142),
             Size = new Size(cardWidth - 30, 20),
             Font = new Font("Segoe UI", 9),
             ForeColor = product.StockQuantity > 0
@@ -376,6 +465,102 @@ public partial class Form1 : Form
         card.Controls.Add(descriptionLabel);
         card.Controls.Add(priceLabel);
         card.Controls.Add(stockLabel);
+
+        if (canManageProducts)
+        {
+            var actionsPanel = new Panel
+            {
+                Location = new Point(12, 176),
+                Size = new Size(cardWidth - 26, 34),
+                Anchor = AnchorStyles.Left |
+                         AnchorStyles.Right |
+                         AnchorStyles.Bottom
+            };
+
+            var editButton = new Button
+            {
+                Text = "Редактировать",
+                Location = new Point(0, 0),
+                Size = new Size(130, 32),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = accentColor,
+                ForeColor = Color.White,
+                Cursor = Cursors.Hand,
+                Font = new Font("Segoe UI", 9)
+            };
+
+            editButton.FlatAppearance.BorderSize = 0;
+
+            var deleteButton = new Button
+            {
+                Text = "Удалить",
+                Location = new Point(138, 0),
+                Size = new Size(85, 32),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(175, 55, 55),
+                ForeColor = Color.White,
+                Cursor = Cursors.Hand,
+                Font = new Font("Segoe UI", 9)
+            };
+
+            deleteButton.FlatAppearance.BorderSize = 0;
+
+            editButton.Click += (_, _) =>
+            {
+                if (currentUser.Role is not ("admin" or "manager"))
+                    return;
+
+                try
+                {
+                    using var form = new ProductEditForm(product);
+
+                    if (form.ShowDialog(this) == DialogResult.OK)
+                        LoadProducts();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        $"Не удалось открыть редактирование товара:\n{ex.Message}",
+                        "Ошибка",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                }
+            };
+
+            deleteButton.Click += (_, _) =>
+            {
+                if (currentUser.Role is not ("admin" or "manager"))
+                    return;
+
+                var result = MessageBox.Show(
+                    $"Убрать товар «{product.Name}» из каталога?",
+                    "Подтверждение удаления",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+
+                if (result != DialogResult.Yes)
+                    return;
+
+                try
+                {
+                    Database.DeleteProduct(product.ProductId);
+                    LoadProducts();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        $"Не удалось удалить товар:\n{ex.Message}",
+                        "Ошибка",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                }
+            };
+
+            actionsPanel.Controls.Add(editButton);
+            actionsPanel.Controls.Add(deleteButton);
+
+            card.Controls.Add(actionsPanel);
+        }
 
         return card;
     }

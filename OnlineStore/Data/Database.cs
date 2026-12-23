@@ -433,4 +433,173 @@ public static class Database
         if (command.ExecuteNonQuery() == 0)
             throw new InvalidOperationException("Выбранная категория не найдена.");
     }
+
+    public static void AddCategory(string name)
+    {
+        name = name.Trim();
+
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Введите название категории.");
+
+        using var connection = GetConnection();
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            INSERT INTO categories (name)
+            VALUES ($name);
+            """;
+
+        command.Parameters.AddWithValue("$name", name);
+        command.ExecuteNonQuery();
+    }
+
+    public static void DeleteCategory(int categoryId)
+    {
+        using var connection = GetConnection();
+        connection.Open();
+
+        using var transaction = connection.BeginTransaction();
+
+        using var checkCommand = connection.CreateCommand();
+        checkCommand.Transaction = transaction;
+        checkCommand.CommandText = """
+            SELECT COUNT(*)
+            FROM products
+            WHERE category_id = $categoryId;
+            """;
+        checkCommand.Parameters.AddWithValue("$categoryId", categoryId);
+
+        long productCount = (long)checkCommand.ExecuteScalar()!;
+
+        if (productCount > 0)
+        {
+            throw new InvalidOperationException(
+                "Нельзя удалить категорию, в которой есть товары.");
+        }
+
+        using var deleteCommand = connection.CreateCommand();
+        deleteCommand.Transaction = transaction;
+        deleteCommand.CommandText = """
+            DELETE FROM categories
+            WHERE category_id = $categoryId;
+            """;
+        deleteCommand.Parameters.AddWithValue("$categoryId", categoryId);
+
+        int deleted = deleteCommand.ExecuteNonQuery();
+
+        if (deleted == 0)
+            throw new InvalidOperationException("Категория не найдена.");
+
+        transaction.Commit();
+    }
+
+    public static List<(int CategoryId, string Name)> GetCategoryList()
+    {
+        var categories = new List<(int CategoryId, string Name)>();
+
+        using var connection = GetConnection();
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT category_id, name
+            FROM categories
+            ORDER BY name;
+            """;
+
+        using var reader = command.ExecuteReader();
+
+        while (reader.Read())
+        {
+            categories.Add((
+                reader.GetInt32(0),
+                reader.GetString(1)));
+        }
+
+        return categories;
+    }
+        
+public static void UpdateProduct(
+    int productId,
+    string name,
+    string description,
+    decimal price,
+    int stockQuantity,
+    string category)
+{
+    name = name.Trim();
+    description = description.Trim();
+    category = category.Trim();
+
+    if (string.IsNullOrWhiteSpace(name))
+        throw new ArgumentException("Введите название товара.");
+
+    if (price <= 0)
+        throw new ArgumentException("Цена должна быть больше нуля.");
+
+    if (stockQuantity < 0)
+        throw new ArgumentException("Количество товара не может быть отрицательным.");
+
+    using var connection = GetConnection();
+    connection.Open();
+
+    using var command = connection.CreateCommand();
+
+    command.CommandText = """
+        UPDATE products
+        SET name = $name,
+            description = $description,
+            price = $price,
+            stock_quantity = $stockQuantity,
+            category_id = (
+                SELECT category_id
+                FROM categories
+                WHERE name = $category
+            )
+        WHERE product_id = $productId
+          AND is_active = 1
+          AND EXISTS (
+              SELECT 1
+              FROM categories
+              WHERE name = $category
+          );
+        """;
+
+    command.Parameters.AddWithValue("$productId", productId);
+    command.Parameters.AddWithValue("$name", name);
+    command.Parameters.AddWithValue("$description", description);
+    command.Parameters.AddWithValue("$price", price);
+    command.Parameters.AddWithValue("$stockQuantity", stockQuantity);
+    command.Parameters.AddWithValue("$category", category);
+
+    if (command.ExecuteNonQuery() == 0)
+        throw new InvalidOperationException(
+            "Товар не найден или выбранная категория не существует.");
+}
+
+public static void DeleteProduct(int productId)
+{
+    using var connection = GetConnection();
+    connection.Open();
+
+    using var command = connection.CreateCommand();
+
+    command.CommandText = """
+        UPDATE products
+        SET is_active = 0
+        WHERE product_id = $productId
+          AND is_active = 1;
+        """;
+
+    command.Parameters.AddWithValue("$productId", productId);
+
+    if (command.ExecuteNonQuery() == 0)
+        throw new InvalidOperationException(
+            "Товар не найден или уже удалён.");
+}
+
+
 }

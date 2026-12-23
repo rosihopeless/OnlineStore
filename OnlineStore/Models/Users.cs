@@ -1,4 +1,3 @@
-
 namespace OnlineStore.Models;
 
 public class User
