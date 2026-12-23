@@ -1,4 +1,6 @@
 
+using System.Drawing;
+using System.Windows.Forms;
 using OnlineStore.Data;
 using OnlineStore.Models;
 
@@ -57,7 +59,6 @@ public partial class Form1 : Form
             });
 
             sortComboBox.SelectedIndex = 0;
-
             LoadProducts();
         }
         catch (Exception ex)
@@ -93,7 +94,6 @@ public partial class Form1 : Form
 
         userLabel.Text =
             $"{currentUser.FullName} · {GetRoleName(currentUser.Role)}";
-
         userLabel.AutoSize = true;
         userLabel.ForeColor = Color.FromArgb(90, 95, 105);
         userLabel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -105,10 +105,11 @@ public partial class Form1 : Form
         var filterPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 105,
+            Height = 145,
             Padding = new Padding(20, 12, 20, 8),
             BackColor = backgroundColor,
-            WrapContents = true
+            WrapContents = true,
+            AutoScroll = true
         };
 
         searchTextBox.Width = 250;
@@ -127,131 +128,44 @@ public partial class Form1 : Form
         sortComboBox.Margin = new Padding(0, 5, 10, 5);
         sortComboBox.SelectedIndexChanged += (_, _) => ApplyFilters();
 
-        var refreshButton = new Button
-        {
-            Text = "Обновить",
-            Width = 105,
-            Height = 32,
-            Margin = new Padding(0, 4, 0, 5),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = accentColor,
-            ForeColor = Color.White,
-            Cursor = Cursors.Hand
-        };
+        var refreshButton = CreateButton(
+            "Обновить", 105, accentColor);
 
-        refreshButton.FlatAppearance.BorderSize = 0;
-        refreshButton.Click += (_, _) => LoadProducts();
+        refreshButton.Click += (_, _) => RefreshCatalog();
 
-        var categoriesButton = new Button
-        {
-            Text = "Категории",
-            Width = 105,
-            Height = 32,
-            Margin = new Padding(10, 4, 0, 5),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(90, 100, 115),
-            ForeColor = Color.White,
-            Cursor = Cursors.Hand,
-            Visible = currentUser.Role == "admin"
-        };
+        var categoriesButton = CreateButton(
+            "Категории", 105, Color.FromArgb(90, 100, 115));
 
-        categoriesButton.FlatAppearance.BorderSize = 0;
+        categoriesButton.Visible = currentUser.Role == "admin";
+        categoriesButton.Click += (_, _) => OpenCategories();
 
-        categoriesButton.Click += (_, _) =>
-        {
-            if (currentUser.Role != "admin")
-            {
-                MessageBox.Show(
-                    "У вас недостаточно прав для управления категориями.",
-                    "Доступ запрещён",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
+        var usersButton = CreateButton(
+            "Пользователи", 125, Color.FromArgb(105, 75, 145));
 
-                return;
-            }
+        usersButton.Visible = currentUser.Role == "admin";
+        usersButton.Click += (_, _) => OpenUsers();
 
-            try
-            {
-                using var form = new CategoryManagementForm();
-                form.ShowDialog(this);
+        var addProductButton = CreateButton(
+            "Добавить товар", 135, Color.FromArgb(50, 125, 75));
 
-                string? selectedCategory =
-                    categoryComboBox.SelectedItem?.ToString();
+        addProductButton.Visible =
+            currentUser.Role is "admin" or "manager";
+        addProductButton.Click += (_, _) => OpenAddProduct();
 
-                categoryComboBox.SelectedIndexChanged -=
-                    (_, _) => ApplyFilters();
+        var cartButton = CreateButton(
+            "Корзина", 100, Color.FromArgb(205, 125, 35));
 
-                categoryComboBox.Items.Clear();
-                categoryComboBox.Items.Add("Все категории");
-
-                foreach (string category in Database.GetCategories())
-                    categoryComboBox.Items.Add(category);
-
-                if (selectedCategory != null &&
-                    categoryComboBox.Items.Contains(selectedCategory))
-                {
-                    categoryComboBox.SelectedItem = selectedCategory;
-                }
-                else
-                {
-                    categoryComboBox.SelectedIndex = 0;
-                }
-
-                LoadProducts();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    $"Не удалось открыть управление категориями:\n{ex.Message}",
-                    "Ошибка",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-            }
-        };
-
-        var addProductButton = new Button
-        {
-            Text = "Добавить товар",
-            Width = 135,
-            Height = 32,
-            Margin = new Padding(10, 4, 0, 5),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(50, 125, 75),
-            ForeColor = Color.White,
-            Cursor = Cursors.Hand,
-            Visible = currentUser.Role is "admin" or "manager"
-        };
-
-        addProductButton.FlatAppearance.BorderSize = 0;
-
-        addProductButton.Click += (_, _) =>
-        {
-            if (currentUser.Role is not ("admin" or "manager"))
-                return;
-
-            try
-            {
-                using var form = new AddProductForm();
-
-                if (form.ShowDialog(this) == DialogResult.OK)
-                    LoadProducts();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    $"Не удалось открыть форму добавления товара:\n{ex.Message}",
-                    "Ошибка",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-            }
-        };
+        cartButton.Visible = currentUser.Role == "customer";
+        cartButton.Click += (_, _) => OpenCart();
 
         filterPanel.Controls.Add(searchTextBox);
         filterPanel.Controls.Add(categoryComboBox);
         filterPanel.Controls.Add(sortComboBox);
         filterPanel.Controls.Add(refreshButton);
         filterPanel.Controls.Add(categoriesButton);
+        filterPanel.Controls.Add(usersButton);
         filterPanel.Controls.Add(addProductButton);
+        filterPanel.Controls.Add(cartButton);
 
         var catalogTitle = new Label
         {
@@ -270,7 +184,6 @@ public partial class Form1 : Form
         productsPanel.FlowDirection = FlowDirection.LeftToRight;
         productsPanel.Padding = new Padding(18, 8, 8, 12);
         productsPanel.BackColor = backgroundColor;
-
         productsPanel.Resize += (_, _) => ApplyFilters();
 
         statusLabel.Dock = DockStyle.Bottom;
@@ -287,6 +200,24 @@ public partial class Form1 : Form
         Controls.Add(headerPanel);
     }
 
+    private Button CreateButton(string text, int width, Color color)
+    {
+        var button = new Button
+        {
+            Text = text,
+            Width = width,
+            Height = 32,
+            Margin = new Padding(0, 4, 10, 5),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = color,
+            ForeColor = Color.White,
+            Cursor = Cursors.Hand
+        };
+
+        button.FlatAppearance.BorderSize = 0;
+        return button;
+    }
+
     private string GetRoleName(string role)
     {
         return role switch
@@ -296,6 +227,68 @@ public partial class Form1 : Form
             "admin" => "Администратор",
             _ => role
         };
+    }
+
+    private void OpenCart()
+    {
+        if (currentUser.Role != "customer")
+            return;
+
+        try
+        {
+            using var form = new CartForm(currentUser.UserId);
+            form.ShowDialog(this);
+            RefreshCatalog();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Не удалось открыть корзину:\n{ex.Message}",
+                "Ошибка",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    private void RefreshCatalog()
+    {
+        try
+        {
+            string? selectedCategory =
+                categoryComboBox.SelectedItem?.ToString();
+
+            var categories = Database.GetCategories();
+
+            categoryComboBox.BeginUpdate();
+            categoryComboBox.Items.Clear();
+            categoryComboBox.Items.Add("Все категории");
+
+            foreach (string category in categories)
+                categoryComboBox.Items.Add(category);
+
+            if (selectedCategory != null &&
+                categoryComboBox.Items.Contains(selectedCategory))
+            {
+                categoryComboBox.SelectedItem = selectedCategory;
+            }
+            else
+            {
+                categoryComboBox.SelectedIndex = 0;
+            }
+
+            categoryComboBox.EndUpdate();
+
+            allProducts = Database.GetProducts();
+            ApplyFilters();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Не удалось обновить каталог:\n{ex.Message}",
+                "Ошибка",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
     }
 
     private void LoadProducts()
@@ -317,6 +310,69 @@ public partial class Form1 : Form
         }
     }
 
+    private void OpenCategories()
+    {
+        if (currentUser.Role != "admin")
+            return;
+
+        try
+        {
+            using var form = new CategoryManagementForm();
+            form.ShowDialog(this);
+            RefreshCatalog();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Не удалось открыть управление категориями:\n{ex.Message}",
+                "Ошибка",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    private void OpenUsers()
+    {
+        if (currentUser.Role != "admin")
+            return;
+
+        try
+        {
+            using var form = new UserManagementForm(currentUser.UserId);
+            form.ShowDialog(this);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Не удалось открыть управление пользователями:\n{ex.Message}",
+                "Ошибка",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    private void OpenAddProduct()
+    {
+        if (currentUser.Role is not ("admin" or "manager"))
+            return;
+
+        try
+        {
+            using var form = new AddProductForm();
+
+            if (form.ShowDialog(this) == DialogResult.OK)
+                RefreshCatalog();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Не удалось открыть форму добавления товара:\n{ex.Message}",
+                "Ошибка",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
     private void ApplyFilters()
     {
         if (categoryComboBox.Items.Count == 0 ||
@@ -326,7 +382,6 @@ public partial class Form1 : Form
         }
 
         IEnumerable<Product> result = allProducts;
-
         string search = searchTextBox.Text.Trim();
 
         if (search.Length > 0)
@@ -339,7 +394,8 @@ public partial class Form1 : Form
 
         if (categoryComboBox.SelectedIndex > 0)
         {
-            string category = categoryComboBox.SelectedItem!.ToString()!;
+            string category =
+                categoryComboBox.SelectedItem!.ToString()!;
 
             result = result.Where(product =>
                 product.Category == category);
@@ -350,19 +406,15 @@ public partial class Form1 : Form
             case 1:
                 result = result.OrderBy(product => product.Name);
                 break;
-
             case 2:
                 result = result.OrderByDescending(product => product.Name);
                 break;
-
             case 3:
                 result = result.OrderBy(product => product.Price);
                 break;
-
             case 4:
                 result = result.OrderByDescending(product => product.Price);
                 break;
-
             default:
                 result = result.OrderBy(product => product.ProductId);
                 break;
@@ -373,9 +425,8 @@ public partial class Form1 : Form
         productsPanel.SuspendLayout();
         productsPanel.Controls.Clear();
 
-        int availableWidth = Math.Max(
-            300,
-            productsPanel.ClientSize.Width - 45);
+        int availableWidth =
+            Math.Max(300, productsPanel.ClientSize.Width - 45);
 
         int columns = Math.Max(1, availableWidth / 315);
 
@@ -400,10 +451,12 @@ public partial class Form1 : Form
         bool canManageProducts =
             currentUser.Role is "admin" or "manager";
 
+        bool isCustomer = currentUser.Role == "customer";
+
         var card = new Panel
         {
             Width = cardWidth,
-            Height = canManageProducts ? 220 : 172,
+            Height = canManageProducts ? 220 : isCustomer ? 215 : 172,
             Margin = new Padding(6),
             BackColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle
@@ -466,6 +519,55 @@ public partial class Form1 : Form
         card.Controls.Add(priceLabel);
         card.Controls.Add(stockLabel);
 
+        if (isCustomer)
+        {
+            var addToCartButton = new Button
+            {
+                Text = product.StockQuantity > 0
+                    ? "В корзину"
+                    : "Нет в наличии",
+                Location = new Point(12, 176),
+                Size = new Size(cardWidth - 26, 30),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = product.StockQuantity > 0
+                    ? Color.FromArgb(50, 125, 75)
+                    : Color.Gray,
+                ForeColor = Color.White,
+                Cursor = product.StockQuantity > 0
+                    ? Cursors.Hand
+                    : Cursors.Default,
+                Enabled = product.StockQuantity > 0
+            };
+
+            addToCartButton.FlatAppearance.BorderSize = 0;
+
+            addToCartButton.Click += (_, _) =>
+            {
+                try
+                {
+                    Database.AddToCart(currentUser.UserId, product.ProductId);
+
+                    MessageBox.Show(
+                        $"Товар «{product.Name}» добавлен в корзину.",
+                        "Корзина",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        $"Не удалось добавить товар в корзину:\n{ex.Message}",
+                        "Ошибка",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+
+                    RefreshCatalog();
+                }
+            };
+
+            card.Controls.Add(addToCartButton);
+        }
+
         if (canManageProducts)
         {
             var actionsPanel = new Panel
@@ -507,15 +609,12 @@ public partial class Form1 : Form
 
             editButton.Click += (_, _) =>
             {
-                if (currentUser.Role is not ("admin" or "manager"))
-                    return;
-
                 try
                 {
                     using var form = new ProductEditForm(product);
 
                     if (form.ShowDialog(this) == DialogResult.OK)
-                        LoadProducts();
+                        RefreshCatalog();
                 }
                 catch (Exception ex)
                 {
@@ -529,22 +628,19 @@ public partial class Form1 : Form
 
             deleteButton.Click += (_, _) =>
             {
-                if (currentUser.Role is not ("admin" or "manager"))
-                    return;
-
-                var result = MessageBox.Show(
+                var answer = MessageBox.Show(
                     $"Убрать товар «{product.Name}» из каталога?",
                     "Подтверждение удаления",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning);
 
-                if (result != DialogResult.Yes)
+                if (answer != DialogResult.Yes)
                     return;
 
                 try
                 {
                     Database.DeleteProduct(product.ProductId);
-                    LoadProducts();
+                    RefreshCatalog();
                 }
                 catch (Exception ex)
                 {
@@ -558,7 +654,6 @@ public partial class Form1 : Form
 
             actionsPanel.Controls.Add(editButton);
             actionsPanel.Controls.Add(deleteButton);
-
             card.Controls.Add(actionsPanel);
         }
 

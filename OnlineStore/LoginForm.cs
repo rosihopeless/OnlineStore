@@ -18,7 +18,7 @@ public class LoginForm : Form
     {
         Text = "Авторизация — OnlineStore";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(380, 290);
+        ClientSize = new Size(380, 330);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -67,12 +67,25 @@ public class LoginForm : Form
             DialogResult = DialogResult.Cancel
         };
 
-        messageLabel.Location = new Point(30, 245);
+        var registerButton = new Button
+        {
+            Text = "Регистрация",
+            Location = new Point(30, 242),
+            Size = new Size(320, 32)
+        };
+
+        messageLabel.Location = new Point(30, 280);
         messageLabel.Size = new Size(320, 35);
         messageLabel.ForeColor = Color.DarkRed;
 
         loginButton.Click += LoginButton_Click;
         passwordTextBox.KeyDown += PasswordTextBox_KeyDown;
+
+        registerButton.Click += (_, _) =>
+        {
+            using var registerForm = new RegisterForm();
+            registerForm.ShowDialog(this);
+        };
 
         Controls.AddRange(
         [
@@ -83,6 +96,7 @@ public class LoginForm : Form
             passwordTextBox,
             loginButton,
             cancelButton,
+            registerButton,
             messageLabel
         ]);
 
@@ -118,7 +132,8 @@ public class LoginForm : Form
         }
         catch (Exception)
         {
-            messageLabel.Text = "Не удалось выполнить вход. Попробуйте позже.";
+            messageLabel.Text =
+                "Не удалось выполнить вход. Попробуйте позже.";
         }
     }
 
