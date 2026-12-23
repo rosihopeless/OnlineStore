@@ -1181,5 +1181,165 @@ public static class Database
 
         return orderId;
     }
+    public static List<(
+    int OrderId,
+    string CustomerName,
+    string Email,
+    string Status,
+    string Address,
+    string CreatedAt,
+    decimal Total)> GetOrders()
+{
+    var orders = new List<(
+        int OrderId,
+        string CustomerName,
+        string Email,
+        string Status,
+        string Address,
+        string CreatedAt,
+        decimal Total)>();
+
+    using var connection = GetConnection();
+    connection.Open();
+
+    using var command = connection.CreateCommand();
+
+    command.CommandText = """
+        SELECT
+            o.order_id,
+            u.full_name,
+            u.email,
+            s.name,
+            o.delivery_address,
+            o.created_at,
+            COALESCE(SUM(oi.quantity * oi.unit_price), 0)
+        FROM orders AS o
+        INNER JOIN users AS u ON u.user_id = o.user_id
+        INNER JOIN order_statuses AS s ON s.status_id = o.status_id
+        LEFT JOIN order_items AS oi ON oi.order_id = o.order_id
+        GROUP BY
+            o.order_id,
+            u.full_name,
+            u.email,
+            s.name,
+            o.delivery_address,
+            o.created_at
+        ORDER BY o.order_id DESC;
+        """;
+
+    using var reader = command.ExecuteReader();
+
+    while (reader.Read())
+    {
+        orders.Add((
+            reader.GetInt32(0),
+            reader.GetString(1),
+            reader.GetString(2),
+            reader.GetString(3),
+            reader.GetString(4),
+            reader.GetString(5),
+            Convert.ToDecimal(reader.GetValue(6))));
+    }
+
+    return orders;
+}
+
+public static List<(int StatusId, string Name)> GetOrderStatuses()
+{
+    var statuses = new List<(int StatusId, string Name)>();
+
+    using var connection = GetConnection();
+    connection.Open();
+
+    using var command = connection.CreateCommand();
+
+    command.CommandText = """
+        SELECT status_id, name
+        FROM order_statuses
+        ORDER BY status_id;
+        """;
+
+    using var reader = command.ExecuteReader();
+
+    while (reader.Read())
+    {
+        statuses.Add((
+            reader.GetInt32(0),
+            reader.GetString(1)));
+    }
+
+    return statuses;
+}
+
+public static List<(
+    string ProductName,
+    int Quantity,
+    decimal UnitPrice,
+    decimal LineTotal)> GetOrderItems(int orderId)
+{
+    var items = new List<(
+        string ProductName,
+        int Quantity,
+        decimal UnitPrice,
+        decimal LineTotal)>();
+
+    using var connection = GetConnection();
+    connection.Open();
+
+    using var command = connection.CreateCommand();
+
+    command.CommandText = """
+        SELECT
+            p.name,
+            oi.quantity,
+            oi.unit_price,
+            oi.quantity * oi.unit_price
+        FROM order_items AS oi
+        INNER JOIN products AS p ON p.product_id = oi.product_id
+        WHERE oi.order_id = $orderId
+        ORDER BY oi.order_item_id;
+        """;
+
+    command.Parameters.AddWithValue("$orderId", orderId);
+
+    using var reader = command.ExecuteReader();
+
+    while (reader.Read())
+    {
+        items.Add((
+            reader.GetString(0),
+            reader.GetInt32(1),
+            Convert.ToDecimal(reader.GetValue(2)),
+            Convert.ToDecimal(reader.GetValue(3))));
+    }
+
+    return items;
+}
+
+public static void UpdateOrderStatus(int orderId, int statusId)
+{
+    using var connection = GetConnection();
+    connection.Open();
+
+    using var command = connection.CreateCommand();
+
+    command.CommandText = """
+        UPDATE orders
+        SET status_id = $statusId
+        WHERE order_id = $orderId
+          AND EXISTS (
+              SELECT 1
+              FROM order_statuses
+              WHERE status_id = $statusId
+          );
+        """;
+
+    command.Parameters.AddWithValue("$orderId", orderId);
+    command.Parameters.AddWithValue("$statusId", statusId);
+
+    if (command.ExecuteNonQuery() == 0)
+        throw new InvalidOperationException(
+            "Заказ не найден или выбранный статус не существует.");
+}
 
 }
