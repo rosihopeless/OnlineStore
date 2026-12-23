@@ -5,25 +5,25 @@ namespace OnlineStore.Data;
 
 public static class Database
 {
-	private static readonly string DatabasePath =
-		Path.Combine(AppContext.BaseDirectory, "store.db");
+    private static readonly string DatabasePath =
+        Path.Combine(AppContext.BaseDirectory, "store.db");
 
-	private static readonly string ConnectionString =
-		$"Data Source={DatabasePath}";
+    private static readonly string ConnectionString =
+        $"Data Source={DatabasePath}";
 
-	public static SqliteConnection GetConnection()
-	{
-		return new SqliteConnection(ConnectionString);
-	}
+    public static SqliteConnection GetConnection()
+    {
+        return new SqliteConnection(ConnectionString);
+    }
 
-	public static void Initialize()
-	{
-		using var connection = GetConnection();
-		connection.Open();
+    public static void Initialize()
+    {
+        using var connection = GetConnection();
+        connection.Open();
 
-		using var command = connection.CreateCommand();
+        using var command = connection.CreateCommand();
 
-		command.CommandText = """
+        command.CommandText = """
             PRAGMA foreign_keys = ON;
 
             CREATE TABLE IF NOT EXISTS users (
@@ -177,19 +177,19 @@ public static class Database
             );
             """;
 
-		command.ExecuteNonQuery();
-	}
+        command.ExecuteNonQuery();
+    }
 
-	public static List<Product> GetProducts()
-	{
-		var products = new List<Product>();
+    public static List<Product> GetProducts()
+    {
+        var products = new List<Product>();
 
-		using var connection = GetConnection();
-		connection.Open();
+        using var connection = GetConnection();
+        connection.Open();
 
-		using var command = connection.CreateCommand();
+        using var command = connection.CreateCommand();
 
-		command.CommandText = """
+        command.CommandText = """
             SELECT
                 p.product_id,
                 p.name,
@@ -204,21 +204,45 @@ public static class Database
             ORDER BY p.product_id;
             """;
 
-		using var reader = command.ExecuteReader();
+        using var reader = command.ExecuteReader();
 
-		while (reader.Read())
-		{
-			products.Add(new Product
-			{
-				ProductId = reader.GetInt32(0),
-				Name = reader.GetString(1),
-				Description = reader.GetString(2),
-				Price = Convert.ToDecimal(reader.GetValue(3)),
-				StockQuantity = reader.GetInt32(4),
-				Category = reader.GetString(5)
-			});
-		}
+        while (reader.Read())
+        {
+            products.Add(new Product
+            {
+                ProductId = reader.GetInt32(0),
+                Name = reader.GetString(1),
+                Description = reader.GetString(2),
+                Price = Convert.ToDecimal(reader.GetValue(3)),
+                StockQuantity = reader.GetInt32(4),
+                Category = reader.GetString(5)
+            });
+        }
 
-		return products;
-	}
+        return products;
+    }
+
+    public static List<string> GetCategories()
+    {
+        var categories = new List<string>();
+
+        using var connection = GetConnection();
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT name
+            FROM categories
+            ORDER BY name;
+            """;
+
+        using var reader = command.ExecuteReader();
+
+        while (reader.Read())
+            categories.Add(reader.GetString(0));
+
+        return categories;
+    }
+
 }
