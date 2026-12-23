@@ -1,0 +1,8 @@
+.vs/
+*.csproj.user
+bin/
+obj/
+*.db
+*.db-shm
+*.db-wal
+TestResults/
