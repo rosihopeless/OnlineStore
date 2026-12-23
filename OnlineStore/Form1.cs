@@ -1,4 +1,3 @@
-
 using OnlineStore.Data;
 using OnlineStore.Models;
 
@@ -6,6 +5,7 @@ namespace OnlineStore;
 
 public partial class Form1 : Form
 {
+	private readonly User currentUser;
     private readonly DataGridView productsGrid = new();
     private readonly Label statusLabel = new();
     private readonly TextBox searchTextBox = new();
@@ -14,10 +14,11 @@ public partial class Form1 : Form
 
     private List<Product> allProducts = new();
 
-    public Form1()
-    {
+    public Form1(User user)
+{
+    	currentUser = user;
         InitializeComponent();
-
+		
         Text = "OnlineStore — интернет-магазин";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(850, 450);

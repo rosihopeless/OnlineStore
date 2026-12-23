@@ -1,6 +1,6 @@
-﻿using Microsoft.Data.Sqlite;
+﻿using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
 using OnlineStore.Models;
-
 namespace OnlineStore.Data;
 
 public static class Database
@@ -178,6 +178,7 @@ public static class Database
             """;
 
         command.ExecuteNonQuery();
+        SeedTestUsers();
     }
 
     public static List<Product> GetProducts()
@@ -243,6 +244,159 @@ public static class Database
             categories.Add(reader.GetString(0));
 
         return categories;
+    }
+
+    private const int PasswordIterations = 100_000;
+
+    private static string HashPassword(string password)
+    {
+        byte[] salt = RandomNumberGenerator.GetBytes(16);
+
+        byte[] hash = Rfc2898DeriveBytes.Pbkdf2(
+            password,
+            salt,
+            PasswordIterations,
+            HashAlgorithmName.SHA256,
+            32);
+
+        return $"{PasswordIterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
+    }
+
+    private static bool VerifyPassword(string password, string storedHash)
+    {
+        string[] parts = storedHash.Split('$');
+
+        if (parts.Length != 3 ||
+            !int.TryParse(parts[0], out int iterations))
+        {
+            return false;
+        }
+
+        try
+        {
+            byte[] salt = Convert.FromBase64String(parts[1]);
+            byte[] expectedHash = Convert.FromBase64String(parts[2]);
+
+            byte[] actualHash = Rfc2898DeriveBytes.Pbkdf2(
+                password,
+                salt,
+                iterations,
+                HashAlgorithmName.SHA256,
+                expectedHash.Length);
+
+            return CryptographicOperations.FixedTimeEquals(
+                actualHash,
+                expectedHash);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    private static void SeedTestUsers()
+    {
+        using var connection = GetConnection();
+        connection.Open();
+
+        EnsureTestUser(
+            connection,
+            "Тестовый покупатель",
+            "customer@onlinestore.local",
+            "Customer123!",
+            "customer");
+
+        EnsureTestUser(
+            connection,
+            "Тестовый менеджер",
+            "manager@onlinestore.local",
+            "Manager123!",
+            "manager");
+
+        EnsureTestUser(
+            connection,
+            "Тестовый администратор",
+            "admin@onlinestore.local",
+            "Admin123!",
+            "admin");
+    }
+
+    private static void EnsureTestUser(
+        SqliteConnection connection,
+        string fullName,
+        string email,
+        string password,
+        string role)
+    {
+        using var checkCommand = connection.CreateCommand();
+
+        checkCommand.CommandText = """
+            SELECT COUNT(*)
+            FROM users
+            WHERE email = $email COLLATE NOCASE;
+            """;
+
+        checkCommand.Parameters.AddWithValue("$email", email);
+
+        long count = (long)checkCommand.ExecuteScalar()!;
+
+        if (count > 0)
+            return;
+
+        using var insertCommand = connection.CreateCommand();
+
+        insertCommand.CommandText = """
+            INSERT INTO users (full_name, email, password_hash, role)
+            VALUES ($fullName, $email, $passwordHash, $role);
+            """;
+
+        insertCommand.Parameters.AddWithValue("$fullName", fullName);
+        insertCommand.Parameters.AddWithValue("$email", email);
+        insertCommand.Parameters.AddWithValue(
+            "$passwordHash",
+            HashPassword(password));
+        insertCommand.Parameters.AddWithValue("$role", role);
+
+        insertCommand.ExecuteNonQuery();
+    }
+
+    public static User? AuthenticateUser(string email, string password)
+    {
+        using var connection = GetConnection();
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT user_id, full_name, email, password_hash, role
+            FROM users
+            WHERE email = $email COLLATE NOCASE
+            LIMIT 1;
+            """;
+
+        command.Parameters.AddWithValue("$email", email.Trim());
+
+        using var reader = command.ExecuteReader();
+
+        if (!reader.Read())
+            return null;
+
+        int userId = reader.GetInt32(0);
+        string fullName = reader.GetString(1);
+        string userEmail = reader.GetString(2);
+        string storedHash = reader.GetString(3);
+        string role = reader.GetString(4);
+
+        if (!VerifyPassword(password, storedHash))
+            return null;
+
+        return new User
+        {
+            UserId = userId,
+            FullName = fullName,
+            Email = userEmail,
+            Role = role
+        };
     }
 
 }

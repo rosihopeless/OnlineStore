@@ -1,17 +1,37 @@
-namespace OnlineStore
+
+using OnlineStore.Data;
+
+namespace OnlineStore;
+
+internal static class Program
 {
-	internal static class Program
-	{
-		/// <summary>
-		///  The main entry point for the application.
-		/// </summary>
-		[STAThread]
-		static void Main()
-		{
-			// To customize application configuration such as set high DPI settings or default font,
-			// see https://aka.ms/applicationconfiguration.
-			ApplicationConfiguration.Initialize();
-			Application.Run(new Form1());
-		}
-	}
+    [STAThread]
+    static void Main()
+    {
+        ApplicationConfiguration.Initialize();
+
+        try
+        {
+            Database.Initialize();
+
+            using var loginForm = new LoginForm();
+
+            if (loginForm.ShowDialog() != DialogResult.OK ||
+                loginForm.AuthenticatedUser is null)
+            {
+                return;
+            }
+
+            Application.Run(
+                new Form1(loginForm.AuthenticatedUser));
+        }
+        catch (Exception)
+        {
+            MessageBox.Show(
+                "Не удалось запустить приложение. Проверьте подключение к базе данных.",
+                "Ошибка запуска",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
 }
