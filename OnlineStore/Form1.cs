@@ -1,3 +1,4 @@
+
 using OnlineStore.Data;
 using OnlineStore.Models;
 
@@ -5,24 +6,33 @@ namespace OnlineStore;
 
 public partial class Form1 : Form
 {
-	private readonly User currentUser;
-    private readonly DataGridView productsGrid = new();
-    private readonly Label statusLabel = new();
+    private readonly User currentUser;
+
     private readonly TextBox searchTextBox = new();
     private readonly ComboBox categoryComboBox = new();
     private readonly ComboBox sortComboBox = new();
+    private readonly FlowLayoutPanel productsPanel = new();
+    private readonly Label statusLabel = new();
+    private readonly Label userLabel = new();
 
     private List<Product> allProducts = new();
 
+    private readonly Color backgroundColor = Color.FromArgb(245, 246, 248);
+    private readonly Color accentColor = Color.FromArgb(40, 85, 140);
+    private readonly Color textColor = Color.FromArgb(35, 40, 48);
+
     public Form1(User user)
-{
-    	currentUser = user;
+    {
+        currentUser = user;
+
         InitializeComponent();
-		
-        Text = "OnlineStore — интернет-магазин";
+
+        Text = "OnlineStore — магазин обуви";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(850, 450);
-        Size = new Size(1050, 600);
+        MinimumSize = new Size(800, 550);
+        Size = new Size(1100, 720);
+        BackColor = backgroundColor;
+        Font = new Font("Segoe UI", 10);
 
         BuildInterface();
 
@@ -49,14 +59,13 @@ public partial class Form1 : Form
             sortComboBox.SelectedIndex = 0;
 
             LoadProducts();
-            statusLabel.Text = "База данных подключена.";
         }
         catch (Exception ex)
         {
-            statusLabel.Text = "Не удалось загрузить данные.";
+            statusLabel.Text = "Не удалось загрузить каталог.";
 
             MessageBox.Show(
-                $"Ошибка при работе с базой данных:\n{ex.Message}",
+                $"Ошибка при загрузке каталога:\n{ex.Message}",
                 "Ошибка",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
@@ -65,117 +74,152 @@ public partial class Form1 : Form
 
     private void BuildInterface()
     {
-        var titleLabel = new Label
+        var headerPanel = new Panel
         {
-            Text = "Каталог товаров",
-            Font = new Font("Segoe UI", 18, FontStyle.Bold),
-            AutoSize = true,
-            Location = new Point(20, 15)
+            Dock = DockStyle.Top,
+            Height = 100,
+            BackColor = Color.White,
+            Padding = new Padding(22, 12, 22, 8)
         };
 
-        searchTextBox.Location = new Point(20, 60);
-        searchTextBox.Size = new Size(220, 30);
-        searchTextBox.PlaceholderText = "Поиск по названию...";
-        searchTextBox.Anchor = AnchorStyles.Top | AnchorStyles.Left |
-                               AnchorStyles.Right;
+        var titleLabel = new Label
+        {
+            Text = "OnlineStore",
+            Font = new Font("Segoe UI", 21, FontStyle.Bold),
+            ForeColor = accentColor,
+            AutoSize = true,
+            Location = new Point(20, 12)
+        };
+
+        userLabel.Text = $"{currentUser.FullName} · {GetRoleName(currentUser.Role)}";
+        userLabel.AutoSize = true;
+        userLabel.ForeColor = Color.FromArgb(90, 95, 105);
+        userLabel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        userLabel.Location = new Point(650, 25);
+
+        headerPanel.Controls.Add(titleLabel);
+        headerPanel.Controls.Add(userLabel);
+
+        var filterPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 105,
+            Padding = new Padding(20, 12, 20, 8),
+            BackColor = backgroundColor,
+            WrapContents = true
+        };
+
+        searchTextBox.Width = 250;
+        searchTextBox.Height = 32;
+        searchTextBox.Margin = new Padding(0, 5, 10, 5);
+        searchTextBox.PlaceholderText = "Поиск обуви...";
         searchTextBox.TextChanged += (_, _) => ApplyFilters();
 
-        categoryComboBox.Location = new Point(250, 60);
-        categoryComboBox.Size = new Size(180, 30);
+        categoryComboBox.Width = 180;
         categoryComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
-        categoryComboBox.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        categoryComboBox.Margin = new Padding(0, 5, 10, 5);
         categoryComboBox.SelectedIndexChanged += (_, _) => ApplyFilters();
 
-        sortComboBox.Location = new Point(440, 60);
-        sortComboBox.Size = new Size(190, 30);
+        sortComboBox.Width = 190;
         sortComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
-        sortComboBox.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        sortComboBox.Margin = new Padding(0, 5, 10, 5);
         sortComboBox.SelectedIndexChanged += (_, _) => ApplyFilters();
 
         var refreshButton = new Button
         {
             Text = "Обновить",
-            Size = new Size(110, 30),
-            Location = new Point(640, 59),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right
+            Width = 105,
+            Height = 32,
+            Margin = new Padding(0, 4, 0, 5),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = accentColor,
+            ForeColor = Color.White,
+            Cursor = Cursors.Hand
         };
 
-        refreshButton.Click += (_, _) => LoadProducts();
+        refreshButton.FlatAppearance.BorderSize = 0;
 
-        productsGrid.Location = new Point(20, 105);
-        productsGrid.Size = new Size(990, 390);
-        productsGrid.Anchor = AnchorStyles.Top | AnchorStyles.Bottom |
-                              AnchorStyles.Left | AnchorStyles.Right;
-
-        productsGrid.ReadOnly = true;
-        productsGrid.AllowUserToAddRows = false;
-        productsGrid.AllowUserToDeleteRows = false;
-        productsGrid.AutoGenerateColumns = false;
-        productsGrid.AutoSizeColumnsMode =
-            DataGridViewAutoSizeColumnsMode.Fill;
-        productsGrid.SelectionMode =
-            DataGridViewSelectionMode.FullRowSelect;
-        productsGrid.MultiSelect = false;
-        productsGrid.RowHeadersVisible = false;
-
-        productsGrid.Columns.Add(new DataGridViewTextBoxColumn
+        filterPanel.Controls.Add(searchTextBox);
+        filterPanel.Controls.Add(categoryComboBox);
+        filterPanel.Controls.Add(sortComboBox);
+        filterPanel.Controls.Add(refreshButton);
+		
+        var addProductButton = new Button
         {
-            DataPropertyName = nameof(Product.ProductId),
-            HeaderText = "ID",
-            FillWeight = 35
-        });
+            Text = "Добавить товар",
+            Width = 135,
+            Height = 32,
+            Margin = new Padding(10, 4, 0, 5),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(50, 125, 75),
+            ForeColor = Color.White,
+            Cursor = Cursors.Hand,
+            Visible = currentUser.Role is "admin" or "manager"
+        };
 
-        productsGrid.Columns.Add(new DataGridViewTextBoxColumn
-        {
-            DataPropertyName = nameof(Product.Name),
-            HeaderText = "Название",
-            FillWeight = 120
-        });
+        addProductButton.FlatAppearance.BorderSize = 0;
 
-        productsGrid.Columns.Add(new DataGridViewTextBoxColumn
+        addProductButton.Click += (_, _) =>
         {
-            DataPropertyName = nameof(Product.Description),
-            HeaderText = "Описание",
-            FillWeight = 160
-        });
-
-        productsGrid.Columns.Add(new DataGridViewTextBoxColumn
-        {
-            DataPropertyName = nameof(Product.Price),
-            HeaderText = "Цена, руб.",
-            FillWeight = 65,
-            DefaultCellStyle = new DataGridViewCellStyle
+            try
             {
-                Format = "N2"
+                using var form = new AddProductForm();
+
+                if (form.ShowDialog(this) == DialogResult.OK)
+                    LoadProducts();
             }
-        });
-
-        productsGrid.Columns.Add(new DataGridViewTextBoxColumn
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"Не удалось открыть форму добавления товара:\n{ex.Message}",
+                    "Ошибка",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        };
+		filterPanel.Controls.Add(addProductButton);
+        var catalogTitle = new Label
         {
-            DataPropertyName = nameof(Product.StockQuantity),
-            HeaderText = "Остаток",
-            FillWeight = 55
-        });
+            Text = "Каталог обуви",
+            Dock = DockStyle.Top,
+            Height = 42,
+            Padding = new Padding(22, 8, 0, 0),
+            Font = new Font("Segoe UI", 16, FontStyle.Bold),
+            ForeColor = textColor,
+            BackColor = backgroundColor
+        };
 
-        productsGrid.Columns.Add(new DataGridViewTextBoxColumn
-        {
-            DataPropertyName = nameof(Product.Category),
-            HeaderText = "Категория",
-            FillWeight = 80
-        });
+        productsPanel.Dock = DockStyle.Fill;
+        productsPanel.AutoScroll = true;
+        productsPanel.WrapContents = true;
+        productsPanel.FlowDirection = FlowDirection.LeftToRight;
+        productsPanel.Padding = new Padding(18, 8, 8, 12);
+        productsPanel.BackColor = backgroundColor;
+        productsPanel.Resize += (_, _) => ApplyFilters();
 
-        statusLabel.Location = new Point(20, 510);
-        statusLabel.AutoSize = true;
-        statusLabel.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-        statusLabel.Text = "Подготовка приложения...";
+        statusLabel.Dock = DockStyle.Bottom;
+        statusLabel.Height = 30;
+        statusLabel.Padding = new Padding(20, 5, 0, 0);
+        statusLabel.BackColor = Color.White;
+        statusLabel.ForeColor = Color.FromArgb(90, 95, 105);
+        statusLabel.Text = "Подготовка каталога...";
 
-        Controls.Add(titleLabel);
-        Controls.Add(searchTextBox);
-        Controls.Add(categoryComboBox);
-        Controls.Add(sortComboBox);
-        Controls.Add(refreshButton);
-        Controls.Add(productsGrid);
+        Controls.Add(productsPanel);
         Controls.Add(statusLabel);
+        Controls.Add(catalogTitle);
+        Controls.Add(filterPanel);
+        Controls.Add(headerPanel);
+    }
+
+    private string GetRoleName(string role)
+    {
+        return role switch
+        {
+            "customer" => "Покупатель",
+            "manager" => "Менеджер",
+            "admin" => "Администратор",
+            _ => role
+        };
     }
 
     private void LoadProducts()
@@ -190,7 +234,7 @@ public partial class Form1 : Form
             statusLabel.Text = "Ошибка загрузки каталога.";
 
             MessageBox.Show(
-                $"Не удалось загрузить каталог:\n{ex.Message}",
+                $"Не удалось загрузить товары:\n{ex.Message}",
                 "Ошибка",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
@@ -199,6 +243,12 @@ public partial class Form1 : Form
 
     private void ApplyFilters()
     {
+        if (categoryComboBox.Items.Count == 0 ||
+            sortComboBox.Items.Count == 0)
+        {
+            return;
+        }
+
         IEnumerable<Product> result = allProducts;
 
         string search = searchTextBox.Text.Trim();
@@ -244,10 +294,89 @@ public partial class Form1 : Form
 
         List<Product> filteredProducts = result.ToList();
 
-        productsGrid.DataSource = null;
-        productsGrid.DataSource = filteredProducts;
+        productsPanel.SuspendLayout();
+        productsPanel.Controls.Clear();
+
+        int availableWidth = Math.Max(300, productsPanel.ClientSize.Width - 45);
+        int columns = Math.Max(1, availableWidth / 315);
+        int cardWidth = Math.Max(250, (availableWidth - (columns - 1) * 12) / columns);
+
+        foreach (Product product in filteredProducts)
+            productsPanel.Controls.Add(CreateProductCard(product, cardWidth));
+
+        productsPanel.ResumeLayout();
 
         statusLabel.Text =
             $"Найдено товаров: {filteredProducts.Count} из {allProducts.Count}";
+    }
+
+    private Panel CreateProductCard(Product product, int cardWidth)
+    {
+        var card = new Panel
+        {
+            Width = cardWidth,
+            Height = 172,
+            Margin = new Padding(6),
+            BackColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle
+        };
+
+        var categoryLabel = new Label
+        {
+            Text = product.Category,
+            Location = new Point(15, 12),
+            Size = new Size(cardWidth - 30, 22),
+            ForeColor = accentColor,
+            Font = new Font("Segoe UI", 9)
+        };
+
+        var nameLabel = new Label
+        {
+            Text = product.Name,
+            Location = new Point(15, 38),
+            Size = new Size(cardWidth - 30, 30),
+            Font = new Font("Segoe UI", 13, FontStyle.Bold),
+            ForeColor = textColor,
+            AutoEllipsis = true
+        };
+
+        var descriptionLabel = new Label
+        {
+            Text = product.Description,
+            Location = new Point(15, 72),
+            Size = new Size(cardWidth - 30, 30),
+            ForeColor = Color.FromArgb(100, 105, 115),
+            AutoEllipsis = true
+        };
+
+        var priceLabel = new Label
+        {
+            Text = $"{product.Price:N2} ₽",
+            Location = new Point(15, 115),
+            Size = new Size(cardWidth - 30, 28),
+            Font = new Font("Segoe UI", 15, FontStyle.Bold),
+            ForeColor = accentColor
+        };
+
+        var stockLabel = new Label
+        {
+            Text = product.StockQuantity > 0
+                ? $"В наличии: {product.StockQuantity} шт."
+                : "Нет в наличии",
+            Location = new Point(15, 145),
+            Size = new Size(cardWidth - 30, 20),
+            Font = new Font("Segoe UI", 9),
+            ForeColor = product.StockQuantity > 0
+                ? Color.FromArgb(50, 125, 75)
+                : Color.Firebrick
+        };
+
+        card.Controls.Add(categoryLabel);
+        card.Controls.Add(nameLabel);
+        card.Controls.Add(descriptionLabel);
+        card.Controls.Add(priceLabel);
+        card.Controls.Add(stockLabel);
+
+        return card;
     }
 }

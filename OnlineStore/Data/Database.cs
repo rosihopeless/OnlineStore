@@ -399,4 +399,38 @@ public static class Database
         };
     }
 
+    public static void AddProduct(
+        string name,
+        string description,
+        decimal price,
+        int stockQuantity,
+        string category)
+    {
+        using var connection = GetConnection();
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            INSERT INTO products
+                (name, description, price, stock_quantity, category_id)
+            SELECT
+                $name,
+                $description,
+                $price,
+                $stockQuantity,
+                category_id
+            FROM categories
+            WHERE name = $category;
+            """;
+
+        command.Parameters.AddWithValue("$name", name.Trim());
+        command.Parameters.AddWithValue("$description", description.Trim());
+        command.Parameters.AddWithValue("$price", price);
+        command.Parameters.AddWithValue("$stockQuantity", stockQuantity);
+        command.Parameters.AddWithValue("$category", category);
+
+        if (command.ExecuteNonQuery() == 0)
+            throw new InvalidOperationException("Выбранная категория не найдена.");
+    }
 }
