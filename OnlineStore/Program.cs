@@ -13,17 +13,16 @@ internal static class Program
         try
         {
             Database.Initialize();
-
-            using var loginForm = new LoginForm();
-
-            if (loginForm.ShowDialog() != DialogResult.OK ||
-                loginForm.AuthenticatedUser is null)
+            while (true)
             {
-                return;
+                using var loginForm = new LoginForm();
+                if (loginForm.ShowDialog() != DialogResult.OK) return;
+                var user = loginForm.AuthenticatedUser;
+                if (user is null) return;
+                using var storeForm = new Form1(user);
+                DialogResult result = storeForm.ShowDialog();
+                if (result != DialogResult.Retry) return;
             }
-
-            Application.Run(
-                new Form1(loginForm.AuthenticatedUser));
         }
         catch (Exception)
         {
