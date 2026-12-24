@@ -114,6 +114,15 @@ public class UserManagementForm : Form
         deleteButton.Click += (_, _) => DeleteSelectedUser();
         refreshButton.Click += (_, _) => LoadUsers();
 
+        var closeButton = new Button
+        {
+            Text = "Закрыть",
+            Location = new Point(395, 365),
+            Size = new Size(90, 35),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left
+        };
+        closeButton.Click += (_, _) => Close();
+
         Controls.AddRange(
         [
             titleLabel,
@@ -123,6 +132,7 @@ public class UserManagementForm : Form
             saveRoleButton,
             deleteButton,
             refreshButton,
+            closeButton,
             messageLabel
         ]);
 
