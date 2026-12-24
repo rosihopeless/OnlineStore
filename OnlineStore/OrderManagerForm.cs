@@ -1,246 +1,467 @@
-
+using System;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using OnlineStore.Data;
-using OnlineStore.Models;
 
 namespace OnlineStore;
 
-public class UserManagementForm : Form
+public class OrderManagementForm : Form
 {
-    private readonly int adminId;
-    private readonly ListBox usersListBox = new();
-    private readonly ComboBox roleComboBox = new();
-    private readonly Label messageLabel = new();
-    private List<User> users = new();
+    private readonly DataGridView ordersGrid = new();
+    private readonly DataGridView itemsGrid = new();
+    private readonly ComboBox statusComboBox = new();
+    private readonly Label orderInfoLabel = new();
+    private readonly Label totalLabel = new();
 
-    public UserManagementForm(int administratorId)
+    private readonly Color accentColor = Color.FromArgb(40, 85, 140);
+    private readonly Color backgroundColor = Color.FromArgb(245, 246, 248);
+
+    public OrderManagementForm()
     {
-        adminId = administratorId;
-
-        Text = "Управление пользователями";
+        Text = "OnlineStore — управление заказами";
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(720, 470);
-        MinimumSize = new Size(600, 400);
+        MinimumSize = new Size(900, 600);
+        Size = new Size(1150, 750);
+        BackColor = backgroundColor;
         Font = new Font("Segoe UI", 10);
-        BackColor = Color.FromArgb(245, 246, 248);
+
+        BuildInterface();
+        LoadOrders();
+    }
+
+    private void BuildInterface()
+    {
+        var mainLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4,
+            Padding = new Padding(12),
+            BackColor = backgroundColor
+        };
+
+        mainLayout.ColumnStyles.Add(
+            new ColumnStyle(SizeType.Percent, 100));
+
+        mainLayout.RowStyles.Add(
+            new RowStyle(SizeType.Absolute, 48));
+
+        mainLayout.RowStyles.Add(
+            new RowStyle(SizeType.Percent, 55));
+
+        mainLayout.RowStyles.Add(
+            new RowStyle(SizeType.Absolute, 42));
+
+        mainLayout.RowStyles.Add(
+            new RowStyle(SizeType.Percent, 45));
 
         var titleLabel = new Label
         {
-            Text = "Пользователи магазина",
-            Font = new Font("Segoe UI", 16, FontStyle.Bold),
-            Location = new Point(20, 15),
-            AutoSize = true
+            Text = "Управление заказами",
+            Dock = DockStyle.Fill,
+            Font = new Font("Segoe UI", 18, FontStyle.Bold),
+            ForeColor = accentColor,
+            TextAlign = ContentAlignment.MiddleLeft
         };
 
-        usersListBox.Location = new Point(20, 60);
-        usersListBox.Size = new Size(680, 250);
-        usersListBox.Anchor = AnchorStyles.Top |
-                              AnchorStyles.Bottom |
-                              AnchorStyles.Left |
-                              AnchorStyles.Right;
-        usersListBox.Font = new Font("Consolas", 9);
+        ConfigureGrid(ordersGrid);
 
-        var roleLabel = new Label
+        ordersGrid.Columns.Add(new DataGridViewTextBoxColumn
         {
-            Text = "Роль выбранного пользователя:",
-            Location = new Point(20, 325),
-            AutoSize = true,
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left
-        };
-
-        roleComboBox.Location = new Point(230, 321);
-        roleComboBox.Size = new Size(170, 30);
-        roleComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
-        roleComboBox.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-        roleComboBox.Items.AddRange(new object[]
-        {
-            "Покупатель",
-            "Менеджер",
-            "Администратор"
+            Name = "OrderId",
+            HeaderText = "№ заказа",
+            FillWeight = 55
         });
 
-        var saveRoleButton = new Button
+        ordersGrid.Columns.Add(new DataGridViewTextBoxColumn
         {
-            Text = "Изменить роль",
-            Location = new Point(415, 320),
-            Size = new Size(140, 32),
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left
+            Name = "Customer",
+            HeaderText = "Покупатель",
+            FillWeight = 130
+        });
+
+        ordersGrid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "Email",
+            HeaderText = "Электронная почта",
+            FillWeight = 140
+        });
+
+        ordersGrid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "CreatedAt",
+            HeaderText = "Дата",
+            FillWeight = 105
+        });
+
+        ordersGrid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "Status",
+            HeaderText = "Статус",
+            FillWeight = 95
+        });
+
+        ordersGrid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "Total",
+            HeaderText = "Сумма",
+            FillWeight = 85
+        });
+
+        ordersGrid.SelectionChanged += (_, _) => LoadSelectedOrder();
+
+        var statusPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            AutoScroll = true,
+            BackColor = Color.White,
+            Padding = new Padding(6, 4, 6, 4)
         };
 
-        var deleteButton = new Button
+        var statusLabel = new Label
         {
-            Text = "Удалить пользователя",
-            Location = new Point(20, 365),
-            Size = new Size(190, 35),
-            BackColor = Color.FromArgb(175, 55, 55),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left
+            Text = "Изменить статус:",
+            AutoSize = true,
+            Margin = new Padding(3, 7, 8, 0)
         };
 
-        var refreshButton = new Button
-        {
-            Text = "Обновить список",
-            Location = new Point(220, 365),
-            Size = new Size(160, 35),
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left
-        };
+        statusComboBox.Width = 180;
+        statusComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
+        statusComboBox.DisplayMember = "Name";
+        statusComboBox.ValueMember = "StatusId";
+        statusComboBox.Margin = new Padding(0, 1, 10, 0);
 
-        messageLabel.Location = new Point(20, 410);
-        messageLabel.Size = new Size(680, 35);
-        messageLabel.ForeColor = Color.FromArgb(40, 85, 140);
-        messageLabel.Anchor = AnchorStyles.Bottom |
-                             AnchorStyles.Left |
-                             AnchorStyles.Right;
+        var updateStatusButton = CreateButton(
+            "Сохранить статус", 155, accentColor);
 
-        usersListBox.SelectedIndexChanged += (_, _) =>
-        {
-            if (usersListBox.SelectedIndex < 0)
-                return;
+        updateStatusButton.Click += (_, _) => UpdateSelectedStatus();
 
-            User selectedUser = users[usersListBox.SelectedIndex];
+        var refreshButton = CreateButton(
+            "Обновить", 100, Color.FromArgb(90, 100, 115));
 
-            roleComboBox.SelectedItem = selectedUser.Role switch
-            {
-                "customer" => "Покупатель",
-                "manager" => "Менеджер",
-                "admin" => "Администратор",
-                _ => "Покупатель"
-            };
-        };
+        refreshButton.Click += (_, _) => LoadOrders();
 
-        saveRoleButton.Click += (_, _) => SaveRole();
-        deleteButton.Click += (_, _) => DeleteSelectedUser();
-        refreshButton.Click += (_, _) => LoadUsers();
-
-        var closeButton = new Button
-        {
-            Text = "Закрыть",
-            Location = new Point(395, 365),
-            Size = new Size(90, 35),
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left
-        };
+        var closeButton = CreateButton(
+            "Закрыть", 80, Color.FromArgb(100, 105, 115));
         closeButton.Click += (_, _) => Close();
 
-        Controls.AddRange(
-        [
-            titleLabel,
-            usersListBox,
-            roleLabel,
-            roleComboBox,
-            saveRoleButton,
-            deleteButton,
-            refreshButton,
-            closeButton,
-            messageLabel
-        ]);
+        statusPanel.Controls.Add(statusLabel);
+        statusPanel.Controls.Add(statusComboBox);
+        statusPanel.Controls.Add(updateStatusButton);
+        statusPanel.Controls.Add(refreshButton);
+        statusPanel.Controls.Add(closeButton);
 
-        LoadUsers();
-    }
+        var detailsPanel = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Color.White,
+            Padding = new Padding(10)
+        };
 
-    private void LoadUsers()
-    {
+        orderInfoLabel.Dock = DockStyle.Top;
+        orderInfoLabel.Height = 52;
+        orderInfoLabel.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+        orderInfoLabel.Text = "Выберите заказ для просмотра состава.";
+        orderInfoLabel.AutoEllipsis = true;
+
+        ConfigureGrid(itemsGrid);
+
+        itemsGrid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "ProductName",
+            HeaderText = "Товар",
+            FillWeight = 180
+        });
+
+        itemsGrid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "Quantity",
+            HeaderText = "Количество",
+            FillWeight = 70
+        });
+
+        itemsGrid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "UnitPrice",
+            HeaderText = "Цена за шт.",
+            FillWeight = 90
+        });
+
+        itemsGrid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "LineTotal",
+            HeaderText = "Стоимость",
+            FillWeight = 100
+        });
+
+        totalLabel.Dock = DockStyle.Bottom;
+        totalLabel.Height = 32;
+        totalLabel.Font = new Font("Segoe UI", 12, FontStyle.Bold);
+        totalLabel.ForeColor = accentColor;
+        totalLabel.TextAlign = ContentAlignment.MiddleRight;
+        totalLabel.Text = "Итого: 0,00 ₽";
+
+        detailsPanel.Controls.Add(itemsGrid);
+        detailsPanel.Controls.Add(totalLabel);
+        detailsPanel.Controls.Add(orderInfoLabel);
+
+        mainLayout.Controls.Add(titleLabel, 0, 0);
+        mainLayout.Controls.Add(ordersGrid, 0, 1);
+        mainLayout.Controls.Add(statusPanel, 0, 2);
+        mainLayout.Controls.Add(detailsPanel, 0, 3);
+
+        Controls.Add(mainLayout);
+
         try
         {
-            users = Database.GetUsers();
-            usersListBox.Items.Clear();
-
-            foreach (User user in users)
-            {
-                string roleName = user.Role switch
-                {
-                    "customer" => "Покупатель",
-                    "manager" => "Менеджер",
-                    "admin" => "Администратор",
-                    _ => user.Role
-                };
-
-                usersListBox.Items.Add(
-                    $"{user.UserId} | {user.FullName} | {user.Email} | {roleName}");
-            }
-
-            messageLabel.Text = $"Пользователей: {users.Count}";
+            statusComboBox.DataSource = Database.GetOrderStatuses()
+                .Select(s => new StatusOption(s.StatusId, s.Name))
+                .ToList();
         }
         catch (Exception ex)
         {
             MessageBox.Show(
-                $"Не удалось загрузить пользователей:\n{ex.Message}",
+                $"Не удалось загрузить статусы заказов:\n{ex.Message}",
                 "Ошибка",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
     }
 
-    private void SaveRole()
+    private void ConfigureGrid(DataGridView grid)
     {
-        if (usersListBox.SelectedIndex < 0)
-        {
-            messageLabel.Text = "Сначала выберите пользователя.";
-            return;
-        }
+        grid.Dock = DockStyle.Fill;
+        grid.BackgroundColor = Color.White;
+        grid.BorderStyle = BorderStyle.FixedSingle;
+        grid.AllowUserToAddRows = false;
+        grid.AllowUserToDeleteRows = false;
+        grid.ReadOnly = true;
+        grid.MultiSelect = false;
+        grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        grid.RowHeadersVisible = false;
+        grid.AllowUserToResizeRows = false;
+        grid.AutoGenerateColumns = false;
+    }
 
-        if (roleComboBox.SelectedItem is null)
+    private Button CreateButton(string text, int width, Color color)
+    {
+        var button = new Button
         {
-            messageLabel.Text = "Выберите новую роль.";
-            return;
-        }
-
-        User selectedUser = users[usersListBox.SelectedIndex];
-
-        string newRole = roleComboBox.SelectedItem.ToString() switch
-        {
-            "Покупатель" => "customer",
-            "Менеджер" => "manager",
-            "Администратор" => "admin",
-            _ => "customer"
+            Text = text,
+            Width = width,
+            Height = 32,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = color,
+            ForeColor = Color.White,
+            Cursor = Cursors.Hand,
+            UseVisualStyleBackColor = false
         };
 
+        button.FlatAppearance.BorderSize = 0;
+        return button;
+    }
+
+    private int? GetSelectedOrderId()
+    {
+        if (ordersGrid.CurrentRow == null)
+            return null;
+
+        object? value = ordersGrid.CurrentRow.Cells["OrderId"].Value;
+
+        if (int.TryParse(value?.ToString(), out int orderId))
+            return orderId;
+
+        return null;
+    }
+
+    private void LoadOrders()
+    {
         try
         {
-            Database.UpdateUserRole(
-                selectedUser.UserId,
-                newRole,
-                adminId);
+            int? previouslySelectedId = GetSelectedOrderId();
 
-            messageLabel.Text = "Роль пользователя изменена.";
-            LoadUsers();
+            var orders = Database.GetOrders();
+
+            ordersGrid.Rows.Clear();
+
+            foreach (var order in orders)
+            {
+                int rowIndex = ordersGrid.Rows.Add(
+                    order.OrderId,
+                    order.CustomerName,
+                    order.Email,
+                    order.CreatedAt,
+                    order.Status,
+                    $"{order.Total:N2} ₽");
+
+                if (previouslySelectedId == order.OrderId)
+                    ordersGrid.Rows[rowIndex].Selected = true;
+            }
+
+            if (ordersGrid.Rows.Count > 0)
+            {
+                if (previouslySelectedId.HasValue)
+                {
+                    for (int i = 0; i < ordersGrid.Rows.Count; i++)
+                    {
+                        if (Convert.ToInt32(
+                                ordersGrid.Rows[i].Cells["OrderId"].Value)
+                            == previouslySelectedId.Value)
+                        {
+                            ordersGrid.CurrentCell =
+                                ordersGrid.Rows[i].Cells["Customer"];
+                            break;
+                        }
+                    }
+                }
+
+                if (ordersGrid.CurrentRow == null)
+                {
+                    ordersGrid.CurrentCell =
+                        ordersGrid.Rows[0].Cells["Customer"];
+                }
+            }
+            else
+            {
+                itemsGrid.Rows.Clear();
+                orderInfoLabel.Text = "Заказов пока нет.";
+                totalLabel.Text = "Итого: 0,00 ₽";
+            }
         }
         catch (Exception ex)
         {
-            messageLabel.Text = ex.Message;
+            MessageBox.Show(
+                $"Не удалось загрузить заказы:\n{ex.Message}",
+                "Ошибка",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
         }
     }
 
-    private void DeleteSelectedUser()
+    private void LoadSelectedOrder()
     {
-        if (usersListBox.SelectedIndex < 0)
+        int? orderId = GetSelectedOrderId();
+
+        if (orderId == null)
         {
-            messageLabel.Text = "Сначала выберите пользователя.";
+            itemsGrid.Rows.Clear();
+            orderInfoLabel.Text = "Выберите заказ для просмотра состава.";
+            totalLabel.Text = "Итого: 0,00 ₽";
             return;
         }
-
-        User selectedUser = users[usersListBox.SelectedIndex];
-
-        DialogResult answer = MessageBox.Show(
-            $"Удалить пользователя «{selectedUser.FullName}»?\n" +
-            "Его корзина, заказы и связанные платежи также будут удалены.",
-            "Подтверждение удаления",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Warning);
-
-        if (answer != DialogResult.Yes)
-            return;
 
         try
         {
-            Database.DeleteUser(selectedUser.UserId, adminId);
-            messageLabel.Text = "Пользователь удалён.";
-            LoadUsers();
+            var order = Database.GetOrders()
+                .FirstOrDefault(o => o.OrderId == orderId.Value);
+
+            if (order.OrderId == 0)
+                return;
+
+            orderInfoLabel.Text =
+                $"Заказ №{order.OrderId} | Адрес: {order.Address}";
+
+            itemsGrid.Rows.Clear();
+
+            decimal total = 0;
+
+            foreach (var item in Database.GetOrderItems(orderId.Value))
+            {
+                itemsGrid.Rows.Add(
+                    item.ProductName,
+                    item.Quantity,
+                    $"{item.UnitPrice:N2} ₽",
+                    $"{item.LineTotal:N2} ₽");
+
+                total += item.LineTotal;
+            }
+
+            totalLabel.Text = $"Итого: {total:N2} ₽";
+
+            for (int i = 0; i < statusComboBox.Items.Count; i++)
+            {
+                if (statusComboBox.Items[i] is StatusOption option &&
+                    option.Name == order.Status)
+                {
+                    statusComboBox.SelectedIndex = i;
+                    break;
+                }
+            }
         }
         catch (Exception ex)
         {
-            messageLabel.Text = ex.Message;
+            MessageBox.Show(
+                $"Не удалось загрузить состав заказа:\n{ex.Message}",
+                "Ошибка",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
         }
+    }
+
+    private void UpdateSelectedStatus()
+    {
+        int? orderId = GetSelectedOrderId();
+
+        if (orderId == null)
+        {
+            MessageBox.Show(
+                "Сначала выберите заказ.",
+                "Заказы",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+
+        if (statusComboBox.SelectedValue == null ||
+            !int.TryParse(
+                statusComboBox.SelectedValue.ToString(),
+                out int statusId))
+        {
+            MessageBox.Show(
+                "Выберите статус заказа.",
+                "Заказы",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        try
+        {
+            Database.UpdateOrderStatus(orderId.Value, statusId);
+
+            MessageBox.Show(
+                $"Статус заказа №{orderId.Value} обновлён.",
+                "Заказы",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+
+            LoadOrders();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Не удалось изменить статус:\n{ex.Message}",
+                "Ошибка",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    private sealed class StatusOption
+    {
+        public int StatusId { get; }
+        public string Name { get; }
+
+        public StatusOption(int statusId, string name)
+        {
+            StatusId = statusId;
+            Name = name;
+        }
+
+        public override string ToString() => Name;
     }
 }
