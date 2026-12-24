@@ -469,7 +469,7 @@ public partial class Form1 : Form
 		var card = new Panel
 		{
 			Width = cardWidth,
-			Height = canManageProducts ? 220 : isCustomer ? 215 : 172,
+			Height = canManageProducts ? 220 : isCustomer ? 250 : 172,
 			Margin = new Padding(6),
 			BackColor = Color.White,
 			BorderStyle = BorderStyle.FixedSingle
@@ -533,53 +533,64 @@ public partial class Form1 : Form
 		card.Controls.Add(stockLabel);
 
 		if (isCustomer)
-		{
-			var addToCartButton = new Button
-			{
-				Text = product.StockQuantity > 0
-					? "В корзину"
-					: "Нет в наличии",
-				Location = new Point(12, 176),
-				Size = new Size(cardWidth - 26, 30),
-				FlatStyle = FlatStyle.Flat,
-				BackColor = product.StockQuantity > 0
-					? Color.FromArgb(50, 125, 75)
-					: Color.Gray,
-				ForeColor = Color.White,
-				Cursor = product.StockQuantity > 0
-					? Cursors.Hand
-					: Cursors.Default,
-				Enabled = product.StockQuantity > 0
-			};
+{
+    var quantitySelector = new NumericUpDown
+    {
+        Minimum = 1,
+        Maximum = Math.Max(1, product.StockQuantity),
+        Value = 1,
+        Location = new Point(15, 176),
+        Size = new Size(78, 28),
+        Enabled = product.StockQuantity > 0,
+        ThousandsSeparator = true
+    };
 
-			addToCartButton.FlatAppearance.BorderSize = 0;
+    var addToCartButton = new Button
+    {
+        Text = product.StockQuantity > 0
+            ? "В корзину"
+            : "Нет в наличии",
+        Location = new Point(105, 176),
+        Size = new Size(cardWidth - 118, 30),
+        FlatStyle = FlatStyle.Flat,
+        BackColor = product.StockQuantity > 0
+            ? Color.FromArgb(50, 125, 75)
+            : Color.Gray,
+        ForeColor = Color.White,
+        Enabled = product.StockQuantity > 0
+    };
 
-			addToCartButton.Click += (_, _) =>
-			{
-				try
-				{
-					Database.AddToCart(currentUser.UserId, product.ProductId);
+    addToCartButton.FlatAppearance.BorderSize = 0;
 
-					MessageBox.Show(
-						$"Товар «{product.Name}» добавлен в корзину.",
-						"Корзина",
-						MessageBoxButtons.OK,
-						MessageBoxIcon.Information);
-				}
-				catch (Exception ex)
-				{
-					MessageBox.Show(
-						$"Не удалось добавить товар в корзину:\n{ex.Message}",
-						"Ошибка",
-						MessageBoxButtons.OK,
-						MessageBoxIcon.Warning);
+    addToCartButton.Click += (_, _) =>
+    {
+        try
+        {
+            int quantity = (int)quantitySelector.Value;
 
-					RefreshCatalog();
-				}
-			};
+            Database.AddToCart(
+                currentUser.UserId,
+                product.ProductId,
+                quantity);
 
-			card.Controls.Add(addToCartButton);
-		}
+            statusLabel.Text =
+                $"Добавлено в корзину: {product.Name}, {quantity} шт.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Не удалось добавить товар в корзину:\n{ex.Message}",
+                "Ошибка",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+
+            RefreshCatalog();
+        }
+    };
+
+    card.Controls.Add(quantitySelector);
+    card.Controls.Add(addToCartButton);
+}
 
 		if (canManageProducts)
 		{
