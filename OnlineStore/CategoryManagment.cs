@@ -11,8 +11,8 @@ public class CategoryManagementForm : Form
     {
         Text = "Управление категориями";
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(420, 400);
-        MinimumSize = new Size(420, 400);
+        ClientSize = new Size(420, 440);
+        MinimumSize = new Size(420, 440);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
 
@@ -56,6 +56,14 @@ public class CategoryManagementForm : Form
         addButton.Click += AddButton_Click;
         deleteButton.Click += DeleteButton_Click;
 
+        var closeButton = new Button
+        {
+            Text = "Закрыть",
+            Location = new Point(300, 365),
+            Size = new Size(90, 30)
+        };
+        closeButton.Click += (_, _) => Close();
+
         Controls.AddRange(
         [
             titleLabel,
@@ -63,7 +71,8 @@ public class CategoryManagementForm : Form
             nameLabel,
             categoryNameBox,
             addButton,
-            deleteButton
+            deleteButton,
+            closeButton
         ]);
 
         LoadCategories();
