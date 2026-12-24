@@ -162,6 +162,8 @@ public partial class Form1 : Form
 		var ordersButton = CreateButton("Заказы", 100, Color.FromArgb(65, 105, 145));
 		ordersButton.Visible = currentUser.Role is "admin" or "manager";
 		ordersButton.Click += (_, _) => OpenOrders();
+		var logoutButton = CreateButton("Выйти", 90, Color.FromArgb(175, 55, 55));
+		logoutButton.Click += (_, _) => Logout();
 		filterPanel.Controls.Add(searchTextBox);
 		filterPanel.Controls.Add(categoryComboBox);
 		filterPanel.Controls.Add(sortComboBox);
@@ -171,6 +173,7 @@ public partial class Form1 : Form
 		filterPanel.Controls.Add(addProductButton);
 		filterPanel.Controls.Add(cartButton);
 		filterPanel.Controls.Add(ordersButton);
+		filterPanel.Controls.Add(logoutButton);
 		var catalogTitle = new Label
 		{
 			Text = "Каталог обуви",
@@ -232,7 +235,13 @@ public partial class Form1 : Form
 			_ => role
 		};
 	}
-
+	private void Logout()
+	{
+    	var answer = MessageBox.Show("Вы действительно хотите выйти?","Выход",MessageBoxButtons.YesNo,MessageBoxIcon.Question);
+    	if (answer != DialogResult.Yes) return;
+    	DialogResult = DialogResult.Retry;
+    	Close();
+	}
 	private void OpenCart()
 	{
 		if (currentUser.Role != "customer")
