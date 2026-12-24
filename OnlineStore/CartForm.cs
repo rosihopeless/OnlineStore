@@ -11,7 +11,6 @@ public class CartForm : Form
     private readonly int userId;
 
     private readonly DataGridView cartGrid = new();
-    private readonly NumericUpDown quantityInput = new();
     private readonly TextBox addressInput = new();
     private readonly Label totalLabel = new();
 
@@ -72,7 +71,7 @@ public class CartForm : Form
         cartGrid.BorderStyle = BorderStyle.None;
         cartGrid.AllowUserToAddRows = false;
         cartGrid.AllowUserToDeleteRows = false;
-        cartGrid.ReadOnly = true;
+        cartGrid.ReadOnly = false;
         cartGrid.MultiSelect = false;
         cartGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         cartGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
@@ -114,19 +113,70 @@ public class CartForm : Form
             FillWeight = 100
         });
 
-        cartGrid.SelectionChanged += (_, _) =>
-        {
-            if (cartGrid.CurrentRow == null)
-                return;
+        foreach (DataGridViewColumn column in cartGrid.Columns)
+            column.ReadOnly = true;
 
-            if (int.TryParse(
-                cartGrid.CurrentRow.Cells["Quantity"].Value?.ToString(),
-                out int quantity))
+        cartGrid.Columns["Quantity"].ReadOnly = false;
+        cartGrid.Columns["Quantity"].DefaultCellStyle.Alignment =
+            DataGridViewContentAlignment.MiddleCenter;
+
+        cartGrid.CellValidating += (_, e) =>
+        {
+            if (e.RowIndex < 0 ||
+                cartGrid.Columns[e.ColumnIndex].Name != "Quantity")
             {
-                quantityInput.Value = Math.Clamp(
-                    quantity,
-                    (int)quantityInput.Minimum,
-                    (int)quantityInput.Maximum);
+                return;
+            }
+
+            if (!int.TryParse(Convert.ToString(e.FormattedValue), out int quantity) ||
+                quantity <= 0)
+            {
+                e.Cancel = true;
+                MessageBox.Show(
+                    "Количество должно быть целым числом больше нуля.",
+                    "Проверка количества",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
+        };
+
+        cartGrid.CellEndEdit += (_, e) =>
+        {
+            if (e.RowIndex < 0 ||
+                cartGrid.Columns[e.ColumnIndex].Name != "Quantity")
+            {
+                return;
+            }
+
+            if (!int.TryParse(
+                    Convert.ToString(cartGrid.Rows[e.RowIndex].Cells["Quantity"].Value),
+                    out int quantity) || quantity <= 0)
+            {
+                RefreshCart();
+                return;
+            }
+
+            if (!int.TryParse(
+                    Convert.ToString(cartGrid.Rows[e.RowIndex].Cells["ProductId"].Value),
+                    out int productId))
+            {
+                RefreshCart();
+                return;
+            }
+
+            try
+            {
+                Database.UpdateCartItemQuantity(userId, productId, quantity);
+                RefreshCart();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"Не удалось изменить количество:\n{ex.Message}",
+                    "Ошибка",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                RefreshCart();
             }
         };
 
@@ -134,7 +184,7 @@ public class CartForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 3,
+            RowCount = 2,
             Padding = new Padding(12, 8, 12, 8),
             Margin = Padding.Empty,
             BackColor = Color.White
@@ -144,54 +194,10 @@ public class CartForm : Form
             new ColumnStyle(SizeType.Percent, 100));
 
         bottomLayout.RowStyles.Add(
-            new RowStyle(SizeType.Absolute, 42));
-
-        bottomLayout.RowStyles.Add(
-            new RowStyle(SizeType.Absolute, 32));
+            new RowStyle(SizeType.Absolute, 36));
 
         bottomLayout.RowStyles.Add(
             new RowStyle(SizeType.Percent, 100));
-
-        var quantityPanel = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            AutoScroll = true,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty,
-            BackColor = Color.White
-        };
-
-        var quantityLabel = new Label
-        {
-            Text = "Количество:",
-            AutoSize = true,
-            Margin = new Padding(3, 8, 8, 0)
-        };
-
-        quantityInput.Minimum = 1;
-        quantityInput.Maximum = 10000;
-        quantityInput.Value = 1;
-        quantityInput.Width = 75;
-        quantityInput.Margin = new Padding(0, 4, 8, 0);
-
-        var updateButton = CreateButton(
-            "Изменить количество", 175, accentColor);
-
-        updateButton.Margin = new Padding(0, 2, 8, 0);
-        updateButton.Click += (_, _) => UpdateSelectedQuantity();
-
-        var removeButton = CreateButton(
-            "Удалить товар", 130, Color.FromArgb(175, 55, 55));
-
-        removeButton.Margin = new Padding(0, 2, 0, 0);
-        removeButton.Click += (_, _) => RemoveSelectedItem();
-
-        quantityPanel.Controls.Add(quantityLabel);
-        quantityPanel.Controls.Add(quantityInput);
-        quantityPanel.Controls.Add(updateButton);
-        quantityPanel.Controls.Add(removeButton);
 
         totalLabel.Text = "Итого: 0,00 ₽";
         totalLabel.Dock = DockStyle.Fill;
@@ -229,19 +235,32 @@ public class CartForm : Form
         checkoutButton.Click += (_, _) => Checkout();
 
         var refreshButton = CreateButton(
-            "Обновить", 100, Color.FromArgb(90, 100, 115));
+            "Обновить", 90, Color.FromArgb(90, 100, 115));
 
-        refreshButton.Margin = new Padding(0, 1, 0, 0);
+        refreshButton.Margin = new Padding(0, 1, 6, 0);
         refreshButton.Click += (_, _) => RefreshCart();
+
+        var removeButton = CreateButton(
+            "Удалить", 80, Color.FromArgb(175, 55, 55));
+
+        removeButton.Margin = new Padding(0, 1, 6, 0);
+        removeButton.Click += (_, _) => RemoveSelectedItem();
+
+        var closeButton = CreateButton(
+            "Закрыть", 80, Color.FromArgb(100, 105, 115));
+
+        closeButton.Margin = new Padding(0, 1, 0, 0);
+        closeButton.Click += (_, _) => Close();
 
         checkoutPanel.Controls.Add(addressLabel);
         checkoutPanel.Controls.Add(addressInput);
         checkoutPanel.Controls.Add(checkoutButton);
+        checkoutPanel.Controls.Add(removeButton);
         checkoutPanel.Controls.Add(refreshButton);
+        checkoutPanel.Controls.Add(closeButton);
 
-        bottomLayout.Controls.Add(quantityPanel, 0, 0);
-        bottomLayout.Controls.Add(totalLabel, 0, 1);
-        bottomLayout.Controls.Add(checkoutPanel, 0, 2);
+        bottomLayout.Controls.Add(totalLabel, 0, 0);
+        bottomLayout.Controls.Add(checkoutPanel, 0, 1);
 
         mainLayout.Controls.Add(titleLabel, 0, 0);
         mainLayout.Controls.Add(cartGrid, 0, 1);
@@ -319,41 +338,6 @@ public class CartForm : Form
                 "Ошибка",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
-        }
-    }
-
-    private void UpdateSelectedQuantity()
-    {
-        int? productId = GetSelectedProductId();
-
-        if (productId == null)
-        {
-            MessageBox.Show(
-                "Сначала выберите товар в корзине.",
-                "Корзина",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-            return;
-        }
-
-        try
-        {
-            Database.UpdateCartItemQuantity(
-                userId,
-                productId.Value,
-                (int)quantityInput.Value);
-
-            RefreshCart();
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(
-                $"Не удалось изменить количество:\n{ex.Message}",
-                "Ошибка",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Warning);
-
-            RefreshCart();
         }
     }
 
