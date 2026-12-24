@@ -10,7 +10,7 @@ public class CartForm : Form
 {
     private readonly int userId;
 
-    private readonly DataGridView cartGrid = new();
+    private readonly QuantityStepperDataGridView cartGrid = new();
     private readonly TextBox addressInput = new();
     private readonly Label totalLabel = new();
 
@@ -70,7 +70,7 @@ public class CartForm : Form
         cartGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         cartGrid.RowHeadersVisible = false;
         cartGrid.AllowUserToResizeRows = false;
-        cartGrid.EditMode = DataGridViewEditMode.EditProgrammatically;
+        cartGrid.EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2;
         cartGrid.StandardTab = true;
 
         cartGrid.Columns.Add(new DataGridViewTextBoxColumn
@@ -110,8 +110,9 @@ public class CartForm : Form
             Name = "Quantity",
             HeaderText = "Количество",
             FillWeight = 105,
-            ReadOnly = true,
+            ReadOnly = false,
             SortMode = DataGridViewColumnSortMode.NotSortable,
+            ValueType = typeof(int),
             DefaultCellStyle = new DataGridViewCellStyle
             {
                 Alignment = DataGridViewContentAlignment.MiddleCenter,
@@ -128,7 +129,10 @@ public class CartForm : Form
             ReadOnly = true
         });
 
-        cartGrid.CellMouseClick += CartGrid_CellMouseClick;
+        cartGrid.EditingControlShowing += CartGrid_EditingControlShowing;
+        cartGrid.CellValidating += CartGrid_CellValidating;
+        cartGrid.CellEndEdit += CartGrid_CellEndEdit;
+        cartGrid.SpinnerStepRequested += CartGrid_SpinnerStepRequested;
 
         var bottomLayout = new TableLayoutPanel
         {
@@ -243,29 +247,108 @@ public class CartForm : Form
         return null;
     }
 
-    private void CartGrid_CellMouseClick(object? sender, DataGridViewCellMouseEventArgs e)
+    private void CartGrid_EditingControlShowing(
+        object? sender,
+        DataGridViewEditingControlShowingEventArgs e)
     {
-        if (e.RowIndex < 0 || e.ColumnIndex < 0 ||
-            cartGrid.Columns[e.ColumnIndex].Name != "Quantity")
+        if (cartGrid.CurrentCell?.OwningColumn?.Name != "Quantity" ||
+            e.Control is not TextBox textBox)
         {
             return;
         }
 
-        // The spinner is painted into the right side of the quantity cell.
-        if (e.X < cartGrid.Columns[e.ColumnIndex].Width - QuantityStepperCell.SpinnerWidth - 1)
+        // The editing control is reused by DataGridView, so remove the handler
+        // first to avoid attaching it more than once.
+        textBox.KeyPress -= QuantityTextBox_KeyPress;
+        textBox.KeyPress += QuantityTextBox_KeyPress;
+    }
+
+    private static void QuantityTextBox_KeyPress(object? sender, KeyPressEventArgs e)
+    {
+        // Allow digits and control keys (Backspace, Ctrl+A, and so on).
+        if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar))
+            e.Handled = true;
+    }
+
+    private void CartGrid_CellValidating(object? sender, DataGridViewCellValidatingEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.ColumnIndex < 0 || cartGrid.Columns[e.ColumnIndex].Name != "Quantity")
+            return;
+
+        string text = Convert.ToString(e.FormattedValue, CultureInfo.CurrentCulture) ?? string.Empty;
+
+        if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out int quantity) ||
+            quantity < 1)
+        {
+            e.Cancel = true;
+            MessageBox.Show(
+                "Количество должно быть целым числом не меньше 1.",
+                "Неверное количество",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        DataGridViewRow row = cartGrid.Rows[e.RowIndex];
+        if (!int.TryParse(Convert.ToString(row.Cells["StockQuantity"].Value), out int stockQuantity))
+            return;
+
+        if (quantity > stockQuantity)
+        {
+            e.Cancel = true;
+            MessageBox.Show(
+                $"На складе доступно {stockQuantity} шт. этого товара.",
+                "Недостаточно товара",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+    }
+
+    private void CartGrid_CellEndEdit(object? sender, DataGridViewCellEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.ColumnIndex < 0 || cartGrid.Columns[e.ColumnIndex].Name != "Quantity")
             return;
 
         DataGridViewRow row = cartGrid.Rows[e.RowIndex];
+
+        if (!int.TryParse(Convert.ToString(row.Cells["Quantity"].Value), out int quantity) ||
+            !int.TryParse(Convert.ToString(row.Cells["ProductId"].Value), out int productId))
+        {
+            ScheduleCartRefresh();
+            return;
+        }
+
+        try
+        {
+            Database.UpdateCartItemQuantity(userId, productId, quantity);
+            ScheduleCartRefresh();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Не удалось изменить количество:\n{ex.Message}",
+                "Ошибка",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            ScheduleCartRefresh();
+        }
+    }
+
+    private void CartGrid_SpinnerStepRequested(int rowIndex, bool increase)
+    {
+        if (rowIndex < 0 || rowIndex >= cartGrid.Rows.Count)
+            return;
+
+        DataGridViewRow row = cartGrid.Rows[rowIndex];
 
         if (!int.TryParse(Convert.ToString(row.Cells["Quantity"].Value), out int currentQuantity) ||
             !int.TryParse(Convert.ToString(row.Cells["ProductId"].Value), out int productId) ||
             !int.TryParse(Convert.ToString(row.Cells["StockQuantity"].Value), out int stockQuantity))
         {
-            RefreshCart();
+            ScheduleCartRefresh();
             return;
         }
 
-        bool increase = e.Y < row.Height / 2;
         int newQuantity = increase ? currentQuantity + 1 : currentQuantity - 1;
 
         if (newQuantity < 1)
@@ -284,7 +367,7 @@ public class CartForm : Form
         try
         {
             Database.UpdateCartItemQuantity(userId, productId, newQuantity);
-            RefreshCart();
+            ScheduleCartRefresh();
         }
         catch (Exception ex)
         {
@@ -293,28 +376,43 @@ public class CartForm : Form
                 "Ошибка",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
-            RefreshCart();
+            ScheduleCartRefresh();
         }
+    }
+
+    private void ScheduleCartRefresh()
+    {
+        if (IsDisposed || !IsHandleCreated)
+            return;
+
+        BeginInvoke((MethodInvoker)RefreshCart);
     }
 
     private void RefreshCart()
     {
         try
         {
+            int? previouslySelectedProductId = GetSelectedProductId();
+            string? previouslySelectedColumn = cartGrid.CurrentCell?.OwningColumn?.Name;
+
             cartGrid.Rows.Clear();
 
             var items = Database.GetCartItems(userId);
             decimal total = 0;
+            DataGridViewRow? rowToSelect = null;
 
             foreach (var item in items)
             {
-                cartGrid.Rows.Add(
+                int rowIndex = cartGrid.Rows.Add(
                     item.ProductId,
                     item.StockQuantity,
                     item.Name,
                     $"{item.Price:N2} ₽",
                     item.Quantity,
                     $"{item.LineTotal:N2} ₽");
+
+                if (previouslySelectedProductId == item.ProductId)
+                    rowToSelect = cartGrid.Rows[rowIndex];
 
                 total += item.LineTotal;
             }
@@ -323,8 +421,22 @@ public class CartForm : Form
 
             if (cartGrid.Rows.Count > 0)
             {
-                cartGrid.Rows[0].Selected = true;
-                cartGrid.CurrentCell = cartGrid.Rows[0].Cells["ProductName"];
+                rowToSelect ??= cartGrid.Rows[0];
+                cartGrid.ClearSelection();
+                rowToSelect.Selected = true;
+
+                // Keep keyboard editing available, but after a spinner click
+                // move focus away from Quantity. If Quantity remained the
+                // current editable cell, the next arrow click could be handled
+                // by the grid's editing control instead of CellMouseClick.
+                string columnName = previouslySelectedColumn is not null &&
+                    previouslySelectedColumn != "Quantity" &&
+                    cartGrid.Columns.Contains(previouslySelectedColumn) &&
+                    cartGrid.Columns[previouslySelectedColumn]?.Visible == true
+                        ? previouslySelectedColumn
+                        : "ProductName";
+
+                cartGrid.CurrentCell = rowToSelect.Cells[columnName];
             }
         }
         catch (Exception ex)
@@ -387,10 +499,8 @@ public class CartForm : Form
             return;
         }
 
-        if (cartGrid.IsCurrentCellInEditMode)
-        {
-            cartGrid.EndEdit();
-        }
+        if (cartGrid.IsCurrentCellInEditMode && !cartGrid.EndEdit())
+            return;
 
         string address = addressInput.Text.Trim();
 
@@ -438,45 +548,72 @@ public class CartForm : Form
         }
     }
 
+    private sealed class QuantityStepperDataGridView : DataGridView
+    {
+        public event Action<int, bool>? SpinnerStepRequested;
+
+        private bool spinnerMouseDown;
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                DataGridView.HitTestInfo hit = HitTest(e.X, e.Y);
+
+                if (hit.RowIndex >= 0 && hit.ColumnIndex >= 0 &&
+                    Columns[hit.ColumnIndex].Name == "Quantity")
+                {
+                    Rectangle cellBounds = GetCellDisplayRectangle(
+                        hit.ColumnIndex, hit.RowIndex, false);
+
+                    Rectangle spinnerBounds = new Rectangle(
+                        cellBounds.Right - QuantityStepperCell.SpinnerWidth - 1,
+                        cellBounds.Top + 1,
+                        QuantityStepperCell.SpinnerWidth,
+                        Math.Max(0, cellBounds.Height - 2));
+
+                    if (spinnerBounds.Contains(e.Location))
+                    {
+                        // Consume spinner clicks before DataGridView starts editing
+                        // the cell. This makes one click enough, even after a value
+                        // change, while normal cell clicks still allow keyboard input.
+                        spinnerMouseDown = true;
+                        Focus();
+                        CurrentCell = Rows[hit.RowIndex].Cells[hit.ColumnIndex];
+                        SpinnerStepRequested?.Invoke(
+                            hit.RowIndex,
+                            e.Y < spinnerBounds.Top + spinnerBounds.Height / 2);
+                        return;
+                    }
+                }
+            }
+
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (spinnerMouseDown)
+            {
+                spinnerMouseDown = false;
+                return;
+            }
+
+            base.OnMouseUp(e);
+        }
+    }
+
     private sealed class QuantityStepperColumn : DataGridViewColumn
     {
         public QuantityStepperColumn() : base(new QuantityStepperCell())
         {
         }
 
-        public override DataGridViewCell? CellTemplate
-        {
-            get => base.CellTemplate;
-            set
-            {
-                if (value is not null && value is not QuantityStepperCell)
-                {
-                    throw new InvalidCastException(
-                        "CellTemplate must be a QuantityStepperCell.");
-                }
-
-                base.CellTemplate = value;
-            }
-        }
     }
 
     private sealed class QuantityStepperCell : DataGridViewTextBoxCell
     {
         public const int SpinnerWidth = 20;
-
-        public QuantityStepperCell()
-        {
-            // Read-only behavior is configured on the QuantityStepperColumn.
-            // Setting DataGridViewCell.ReadOnly here throws before the cell
-            // is attached to a row.
-        }
-
-        [System.Diagnostics.CodeAnalysis.AllowNull]
-        public override Type ValueType
-        {
-            get => typeof(int);
-            set => base.ValueType = value ?? typeof(int);
-        }
 
         public override object DefaultNewRowValue => 1;
 
