@@ -46,6 +46,5 @@ OnlineStore — настольное приложение интернет-ма�
 - [`docs/MIGRATIONS.md`](docs/MIGRATIONS.md) — описание преобразования структуры данных и фактической инициализации SQLite;
 - [`docs/TESTING.md`](docs/TESTING.md) — сценарии ручного тестирования;
 - [`docs/SCREENSHOTS.md`](docs/SCREENSHOTS.md) — перечень скриншотов приложения;
-- `docs/diagrams_src/` — исходники блок-схем в формате Graphviz;
 - `docs/authorization.png`, `docs/update_product.png`, `docs/add_to_cart.png` — изображения блок-схем алгоритмов.
 
