@@ -1,6 +1,6 @@
-
 using System;
 using System.Drawing;
+using System.Globalization;
 using System.Windows.Forms;
 using OnlineStore.Data;
 
@@ -44,17 +44,10 @@ public class CartForm : Form
             BackColor = backgroundColor
         };
 
-        mainLayout.ColumnStyles.Add(
-            new ColumnStyle(SizeType.Percent, 100));
-
-        mainLayout.RowStyles.Add(
-            new RowStyle(SizeType.Absolute, 55));
-
-        mainLayout.RowStyles.Add(
-            new RowStyle(SizeType.Percent, 100));
-
-        mainLayout.RowStyles.Add(
-            new RowStyle(SizeType.Absolute, 180));
+        mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 55));
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 145));
 
         var titleLabel = new Label
         {
@@ -77,108 +70,65 @@ public class CartForm : Form
         cartGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         cartGrid.RowHeadersVisible = false;
         cartGrid.AllowUserToResizeRows = false;
+        cartGrid.EditMode = DataGridViewEditMode.EditProgrammatically;
+        cartGrid.StandardTab = true;
 
         cartGrid.Columns.Add(new DataGridViewTextBoxColumn
         {
             Name = "ProductId",
             HeaderText = "ID",
-            Visible = false
+            Visible = false,
+            ReadOnly = true
+        });
+
+        cartGrid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "StockQuantity",
+            HeaderText = "Остаток",
+            Visible = false,
+            ReadOnly = true
         });
 
         cartGrid.Columns.Add(new DataGridViewTextBoxColumn
         {
             Name = "ProductName",
             HeaderText = "Товар",
-            FillWeight = 200
+            FillWeight = 200,
+            ReadOnly = true
         });
 
         cartGrid.Columns.Add(new DataGridViewTextBoxColumn
         {
             Name = "Price",
             HeaderText = "Цена",
-            FillWeight = 90
+            FillWeight = 90,
+            ReadOnly = true
         });
 
-        cartGrid.Columns.Add(new DataGridViewTextBoxColumn
+        cartGrid.Columns.Add(new QuantityStepperColumn
         {
             Name = "Quantity",
             HeaderText = "Количество",
-            FillWeight = 85
+            FillWeight = 105,
+            ReadOnly = true,
+            SortMode = DataGridViewColumnSortMode.NotSortable,
+            DefaultCellStyle = new DataGridViewCellStyle
+            {
+                Alignment = DataGridViewContentAlignment.MiddleCenter,
+                Format = "0",
+                Padding = new Padding(0, 0, QuantityStepperCell.SpinnerWidth, 0)
+            }
         });
 
         cartGrid.Columns.Add(new DataGridViewTextBoxColumn
         {
             Name = "LineTotal",
             HeaderText = "Сумма",
-            FillWeight = 100
+            FillWeight = 100,
+            ReadOnly = true
         });
 
-        foreach (DataGridViewColumn column in cartGrid.Columns)
-            column.ReadOnly = true;
-
-        cartGrid.Columns["Quantity"].ReadOnly = false;
-        cartGrid.Columns["Quantity"].DefaultCellStyle.Alignment =
-            DataGridViewContentAlignment.MiddleCenter;
-
-        cartGrid.CellValidating += (_, e) =>
-        {
-            if (e.RowIndex < 0 ||
-                cartGrid.Columns[e.ColumnIndex].Name != "Quantity")
-            {
-                return;
-            }
-
-            if (!int.TryParse(Convert.ToString(e.FormattedValue), out int quantity) ||
-                quantity <= 0)
-            {
-                e.Cancel = true;
-                MessageBox.Show(
-                    "Количество должно быть целым числом больше нуля.",
-                    "Проверка количества",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-            }
-        };
-
-        cartGrid.CellEndEdit += (_, e) =>
-        {
-            if (e.RowIndex < 0 ||
-                cartGrid.Columns[e.ColumnIndex].Name != "Quantity")
-            {
-                return;
-            }
-
-            if (!int.TryParse(
-                    Convert.ToString(cartGrid.Rows[e.RowIndex].Cells["Quantity"].Value),
-                    out int quantity) || quantity <= 0)
-            {
-                RefreshCart();
-                return;
-            }
-
-            if (!int.TryParse(
-                    Convert.ToString(cartGrid.Rows[e.RowIndex].Cells["ProductId"].Value),
-                    out int productId))
-            {
-                RefreshCart();
-                return;
-            }
-
-            try
-            {
-                Database.UpdateCartItemQuantity(userId, productId, quantity);
-                RefreshCart();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    $"Не удалось изменить количество:\n{ex.Message}",
-                    "Ошибка",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-                RefreshCart();
-            }
-        };
+        cartGrid.CellMouseClick += CartGrid_CellMouseClick;
 
         var bottomLayout = new TableLayoutPanel
         {
@@ -190,14 +140,9 @@ public class CartForm : Form
             BackColor = Color.White
         };
 
-        bottomLayout.ColumnStyles.Add(
-            new ColumnStyle(SizeType.Percent, 100));
-
-        bottomLayout.RowStyles.Add(
-            new RowStyle(SizeType.Absolute, 36));
-
-        bottomLayout.RowStyles.Add(
-            new RowStyle(SizeType.Percent, 100));
+        bottomLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bottomLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        bottomLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         totalLabel.Text = "Итого: 0,00 ₽";
         totalLabel.Dock = DockStyle.Fill;
@@ -230,25 +175,21 @@ public class CartForm : Form
 
         var checkoutButton = CreateButton(
             "Оформить заказ", 155, Color.FromArgb(50, 125, 75));
-
         checkoutButton.Margin = new Padding(0, 1, 8, 0);
         checkoutButton.Click += (_, _) => Checkout();
 
-        var refreshButton = CreateButton(
-            "Обновить", 90, Color.FromArgb(90, 100, 115));
-
-        refreshButton.Margin = new Padding(0, 1, 6, 0);
-        refreshButton.Click += (_, _) => RefreshCart();
-
         var removeButton = CreateButton(
             "Удалить", 80, Color.FromArgb(175, 55, 55));
-
         removeButton.Margin = new Padding(0, 1, 6, 0);
         removeButton.Click += (_, _) => RemoveSelectedItem();
 
+        var refreshButton = CreateButton(
+            "Обновить", 90, Color.FromArgb(90, 100, 115));
+        refreshButton.Margin = new Padding(0, 1, 6, 0);
+        refreshButton.Click += (_, _) => RefreshCart();
+
         var closeButton = CreateButton(
             "Закрыть", 80, Color.FromArgb(100, 105, 115));
-
         closeButton.Margin = new Padding(0, 1, 0, 0);
         closeButton.Click += (_, _) => Close();
 
@@ -293,13 +234,67 @@ public class CartForm : Form
             return null;
 
         if (int.TryParse(
-            cartGrid.CurrentRow.Cells["ProductId"].Value?.ToString(),
+            Convert.ToString(cartGrid.CurrentRow.Cells["ProductId"].Value),
             out int productId))
         {
             return productId;
         }
 
         return null;
+    }
+
+    private void CartGrid_CellMouseClick(object? sender, DataGridViewCellMouseEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.ColumnIndex < 0 ||
+            cartGrid.Columns[e.ColumnIndex].Name != "Quantity")
+        {
+            return;
+        }
+
+        // The spinner is painted into the right side of the quantity cell.
+        if (e.X < cartGrid.Columns[e.ColumnIndex].Width - QuantityStepperCell.SpinnerWidth - 1)
+            return;
+
+        DataGridViewRow row = cartGrid.Rows[e.RowIndex];
+
+        if (!int.TryParse(Convert.ToString(row.Cells["Quantity"].Value), out int currentQuantity) ||
+            !int.TryParse(Convert.ToString(row.Cells["ProductId"].Value), out int productId) ||
+            !int.TryParse(Convert.ToString(row.Cells["StockQuantity"].Value), out int stockQuantity))
+        {
+            RefreshCart();
+            return;
+        }
+
+        bool increase = e.Y < row.Height / 2;
+        int newQuantity = increase ? currentQuantity + 1 : currentQuantity - 1;
+
+        if (newQuantity < 1)
+            return;
+
+        if (increase && newQuantity > stockQuantity)
+        {
+            MessageBox.Show(
+                $"На складе доступно {stockQuantity} шт. этого товара.",
+                "Недостаточно товара",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+
+        try
+        {
+            Database.UpdateCartItemQuantity(userId, productId, newQuantity);
+            RefreshCart();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Не удалось изменить количество:\n{ex.Message}",
+                "Ошибка",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            RefreshCart();
+        }
     }
 
     private void RefreshCart()
@@ -315,6 +310,7 @@ public class CartForm : Form
             {
                 cartGrid.Rows.Add(
                     item.ProductId,
+                    item.StockQuantity,
                     item.Name,
                     $"{item.Price:N2} ₽",
                     item.Quantity,
@@ -391,6 +387,11 @@ public class CartForm : Form
             return;
         }
 
+        if (cartGrid.IsCurrentCellInEditMode)
+        {
+            cartGrid.EndEdit();
+        }
+
         string address = addressInput.Text.Trim();
 
         if (string.IsNullOrWhiteSpace(address))
@@ -400,7 +401,6 @@ public class CartForm : Form
                 "Оформление заказа",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
-
             addressInput.Focus();
             return;
         }
@@ -434,8 +434,118 @@ public class CartForm : Form
                 "Ошибка оформления",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
-
             RefreshCart();
+        }
+    }
+
+    private sealed class QuantityStepperColumn : DataGridViewColumn
+    {
+        public QuantityStepperColumn() : base(new QuantityStepperCell())
+        {
+        }
+
+        public override DataGridViewCell? CellTemplate
+        {
+            get => base.CellTemplate;
+            set
+            {
+                if (value is not null && value is not QuantityStepperCell)
+                {
+                    throw new InvalidCastException(
+                        "CellTemplate must be a QuantityStepperCell.");
+                }
+
+                base.CellTemplate = value;
+            }
+        }
+    }
+
+    private sealed class QuantityStepperCell : DataGridViewTextBoxCell
+    {
+        public const int SpinnerWidth = 20;
+
+        public QuantityStepperCell()
+        {
+            // Read-only behavior is configured on the QuantityStepperColumn.
+            // Setting DataGridViewCell.ReadOnly here throws before the cell
+            // is attached to a row.
+        }
+
+        [System.Diagnostics.CodeAnalysis.AllowNull]
+        public override Type ValueType
+        {
+            get => typeof(int);
+            set => base.ValueType = value ?? typeof(int);
+        }
+
+        public override object DefaultNewRowValue => 1;
+
+        protected override void Paint(
+            Graphics graphics,
+            Rectangle clipBounds,
+            Rectangle cellBounds,
+            int rowIndex,
+            DataGridViewElementStates cellState,
+            object? value,
+            object? formattedValue,
+            string? errorText,
+            DataGridViewCellStyle cellStyle,
+            DataGridViewAdvancedBorderStyle advancedBorderStyle,
+            DataGridViewPaintParts paintParts)
+        {
+            base.Paint(
+                graphics,
+                clipBounds,
+                cellBounds,
+                rowIndex,
+                cellState,
+                value,
+                formattedValue,
+                errorText,
+                cellStyle,
+                advancedBorderStyle,
+                paintParts);
+
+            if (rowIndex < 0 || cellBounds.Width <= SpinnerWidth + 2 || cellBounds.Height <= 4)
+                return;
+
+            Rectangle spinnerBounds = new Rectangle(
+                cellBounds.Right - SpinnerWidth - 1,
+                cellBounds.Top + 1,
+                SpinnerWidth,
+                cellBounds.Height - 2);
+
+            using (var backgroundBrush = new SolidBrush(SystemColors.Control))
+                graphics.FillRectangle(backgroundBrush, spinnerBounds);
+
+            ControlPaint.DrawBorder(
+                graphics,
+                spinnerBounds,
+                SystemColors.ControlDark,
+                ButtonBorderStyle.Solid);
+
+            int middleY = spinnerBounds.Top + spinnerBounds.Height / 2;
+            using (var separatorPen = new Pen(SystemColors.ControlDark))
+                graphics.DrawLine(separatorPen, spinnerBounds.Left + 1, middleY,
+                    spinnerBounds.Right - 1, middleY);
+
+            DrawTriangle(
+                graphics,
+                new Point(spinnerBounds.Left + spinnerBounds.Width / 2, spinnerBounds.Top + 3),
+                new Point(spinnerBounds.Left + 5, middleY - 2),
+                new Point(spinnerBounds.Right - 5, middleY - 2));
+
+            DrawTriangle(
+                graphics,
+                new Point(spinnerBounds.Left + 5, middleY + 2),
+                new Point(spinnerBounds.Right - 5, middleY + 2),
+                new Point(spinnerBounds.Left + spinnerBounds.Width / 2, spinnerBounds.Bottom - 3));
+        }
+
+        private static void DrawTriangle(Graphics graphics, Point first, Point second, Point third)
+        {
+            using var brush = new SolidBrush(SystemColors.ControlText);
+            graphics.FillPolygon(brush, new[] { first, second, third });
         }
     }
 }
